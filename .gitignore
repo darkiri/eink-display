@@ -1,0 +1,31 @@
+# Secrets & local config (never commit)
+.env
+.env.local
+firmware/include/config.h
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Generated previews & local outputs
+server/out/
+*.bin
+
+# PlatformIO / C++
+firmware/.pio/
+firmware/.vscode/
+
+# OS & editors
+.DS_Store
+.vscode/
+.idea/
+*.swp
