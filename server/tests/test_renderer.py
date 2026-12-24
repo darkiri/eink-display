@@ -26,7 +26,7 @@ from app.renderer.canvas import (
     load_font,
 )
 from app.renderer.icons import load_icon
-from app.renderer.layout import render_dashboard
+from app.renderer.layout import _effective_room_temperature, render_dashboard
 from app.renderer.text_utils import (
     clean_disruption_text,
     clean_dwd_warning_headline,
@@ -330,6 +330,39 @@ def test_text_utils_german_formatting_and_cleanup() -> None:
     lines = wrap_text_to_width("Dies ist eine lange deutsche Störungsmeldung " * 5, font, 200, 2)
     assert len(lines) == 2
     assert lines[-1].endswith("…")
+
+
+def test_effective_room_temperature_fallback() -> None:
+    now = datetime(2026, 12, 24, 14, 0, tzinfo=BERLIN)
+    assert _effective_room_temperature(None) is None
+
+    with_room = ClimateData(
+        room_temperature_c=20.5,
+        radiators=(
+            RadiatorReading(name="A", temperature_c=23.0),
+            RadiatorReading(name="B", temperature_c=21.0),
+        ),
+        fetched_at=now,
+    )
+    assert _effective_room_temperature(with_room) == 20.5
+
+    without_room = ClimateData(
+        room_temperature_c=None,
+        radiators=(
+            RadiatorReading(name="A", temperature_c=23.6),
+            RadiatorReading(name="B", temperature_c=20.9),
+            RadiatorReading(name="C", temperature_c=22.4),
+        ),
+        fetched_at=now,
+    )
+    assert _effective_room_temperature(without_room) == pytest.approx(22.3)
+
+    all_missing = ClimateData(
+        room_temperature_c=None,
+        radiators=(RadiatorReading(name="A", temperature_c=None),),
+        fetched_at=now,
+    )
+    assert _effective_room_temperature(all_missing) is None
 
 
 def test_icons_load_cleanly() -> None:

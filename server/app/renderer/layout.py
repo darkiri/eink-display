@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app.models import DashboardState, Departure, WeatherDay, WeatherWarning
+from app.models import ClimateData, DashboardState, Departure, WeatherDay, WeatherWarning
 from app.renderer.canvas import DualPlaneCanvas, load_font
 from app.renderer.icons import load_icon
 from app.renderer.text_utils import (
@@ -106,6 +106,18 @@ def _draw_status_bar(canvas: DualPlaneCanvas, state: DashboardState, local_now: 
     canvas.hline(MARGIN, RIGHT_EDGE, 44, thickness=2, color="black")
 
 
+def _effective_room_temperature(climate: ClimateData | None) -> float | None:
+    """Return main room temperature, or average across available radiators as fallback."""
+    if climate is None:
+        return None
+    if climate.room_temperature_c is not None:
+        return climate.room_temperature_c
+    radiator_temps = [r.temperature_c for r in climate.radiators if r.temperature_c is not None]
+    if not radiator_temps:
+        return None
+    return sum(radiator_temps) / len(radiator_temps)
+
+
 def _draw_climate_section(canvas: DualPlaneCanvas, state: DashboardState) -> None:
     font_hdr = load_font(15, "bold")
     font_sub = load_font(14, "regular")
@@ -119,10 +131,7 @@ def _draw_climate_section(canvas: DualPlaneCanvas, state: DashboardState) -> Non
     canvas.text((16, 70), "Raumtemperatur", font=font_sub, color="black")
 
     climate = state.climate
-    room_temp_str = format_temp_de(
-        None if climate is None else climate.room_temperature_c,
-        digits=1,
-    )
+    room_temp_str = format_temp_de(_effective_room_temperature(climate), digits=1)
     canvas.text((LEFT_COL_CX, 118), room_temp_str, font=font_hero, color="black", anchor="mm")
 
     # 1 px dotted separator with [radiator] HEIZKÖRPER

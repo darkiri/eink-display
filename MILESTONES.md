@@ -72,7 +72,7 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 - [x] Added [server/tests/test_renderer.py](server/tests/test_renderer.py) generating and visually inspecting all 7 scenario PNGs in `server/out/`; verified `pytest` passes (`85 passed`).
 
 ### Milestone 4: Home Assistant Data Integration *(Climate, DWD Weather & Telemetry — Done)*
-- [x] Updated [server/app/config.py](server/app/config.py) so `HA_ROOM_TEMP_ENTITY` and `HA_DWD_ADVANCE_WARNINGS_ENTITY` are optional within the HA backend group (displaying `--,- °C` and `null` when room sensor is not yet connected).
+- [x] Updated [server/app/config.py](server/app/config.py) so `HA_ROOM_TEMP_ENTITY` and `HA_DWD_ADVANCE_WARNINGS_ENTITY` are optional within the HA backend group (displaying the radiator average and returning `null` in JSON when room sensor is not yet connected).
 - [x] Implemented [server/app/clients/home_assistant.py](server/app/clients/home_assistant.py):
   - `GET /api/states/<entity_id>` for optional room temp + 3 radiator temp/humidity pairs using `friendly_name` labels.
   - `POST /api/services/weather/get_forecasts?return_response=true` (`daily` + `hourly`), converting DWD `sun_duration` seconds → hours and enriching gusts/precipitation probability.
