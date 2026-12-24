@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 from datetime import datetime, timedelta, timezone
 
@@ -240,6 +241,44 @@ async def test_telemetry_updates_and_header_validation() -> None:
         ):
             bad = await client.get("/api/v1/frame", headers={**auth, **bad_headers})
             assert bad.status_code == 422, f"Expected 422 for {bad_headers}"
+
+
+async def test_basic_auth_on_browser_endpoints() -> None:
+    clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
+    app = create_app(_make_settings(), clock=clock)
+
+    def _basic(raw: str) -> dict[str, str]:
+        token = base64.b64encode(raw.encode("utf-8")).decode("ascii")
+        return {"Authorization": f"Basic {token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        for path in ("/preview.png", "/api/v1/debug/state"):
+            unauth = await client.get(path)
+            assert unauth.status_code == 401
+            assert 'Basic realm="eink-server"' in unauth.headers.get("WWW-Authenticate", "")
+
+            ok_user = await client.get(path, headers=_basic(f"eink:{TEST_API_KEY}"))
+            assert ok_user.status_code == 200
+
+            ok_empty_user = await client.get(path, headers=_basic(f":{TEST_API_KEY}"))
+            assert ok_empty_user.status_code == 200
+
+            for bad_header in (
+                _basic("eink:wrong-password"),
+                _basic("no-colon-separator"),
+                {"Authorization": "Basic !!!not-base64!!!"},
+                {"Authorization": f"Bearer {TEST_API_KEY}"},
+            ):
+                bad = await client.get(path, headers=bad_header)
+                assert bad.status_code == 401
+                assert 'Basic realm="eink-server"' in bad.headers.get("WWW-Authenticate", "")
+
+        # /api/v1/frame stays strictly X-API-Key only
+        frame_basic = await client.get("/api/v1/frame", headers=_basic(f"eink:{TEST_API_KEY}"))
+        assert frame_basic.status_code == 401
 
 
 async def test_rate_limiter_enforced_429() -> None:

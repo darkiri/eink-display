@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hmac
 import logging
 import re
@@ -177,9 +179,38 @@ def create_app(
         response = await call_next(request)
         return _apply_security_headers(response)
 
+    def _verify_basic_auth(authorization: str | None) -> bool:
+        if authorization is None or len(authorization) > 512:
+            return False
+        scheme, sep, encoded = authorization.strip().partition(" ")
+        if not sep or scheme.lower() != "basic":
+            return False
+        try:
+            decoded = base64.b64decode(encoded.strip(), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            return False
+        _, colon, password = decoded.partition(":")
+        if not colon:
+            return False
+        return hmac.compare_digest(password.encode("utf-8"), api_key_bytes)
+
     def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
         if x_api_key is None or not hmac.compare_digest(x_api_key.encode("utf-8"), api_key_bytes):
             raise HTTPException(status_code=401, detail="Unauthorized")
+
+    def require_api_key_or_basic(
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+        authorization: str | None = Header(default=None, alias="Authorization"),
+    ) -> None:
+        if x_api_key is not None and hmac.compare_digest(x_api_key.encode("utf-8"), api_key_bytes):
+            return
+        if _verify_basic_auth(authorization):
+            return
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized",
+            headers={"WWW-Authenticate": 'Basic realm="eink-server", charset="UTF-8"'},
+        )
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -216,7 +247,7 @@ def create_app(
             headers=common_headers,
         )
 
-    @app.get("/preview.png", dependencies=[Depends(require_api_key)])
+    @app.get("/preview.png", dependencies=[Depends(require_api_key_or_basic)])
     async def get_preview(
         if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     ) -> Response:
@@ -239,7 +270,7 @@ def create_app(
             headers=common_headers,
         )
 
-    @app.get("/api/v1/debug/state", dependencies=[Depends(require_api_key)])
+    @app.get("/api/v1/debug/state", dependencies=[Depends(require_api_key_or_basic)])
     async def get_debug_state() -> dict[str, object]:
         now = now_fn()
         sleep_seconds = compute_sleep_seconds(now, tz_name=cfg.tz)

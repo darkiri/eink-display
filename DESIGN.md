@@ -210,8 +210,8 @@ All endpoints allow **`GET` only**; any other HTTP method returns **`405 Method 
 | Endpoint | Auth | Request Headers | Response |
 | :--- | :--- | :--- | :--- |
 | **`GET /api/v1/frame`** | `X-API-Key` required | Optional: `If-None-Match` (`*`, `"<hex>"`, or `W/"<hex>"`, 16–64 hex chars), `X-Battery-V` (`2.5..4.5`), `X-RSSI` (`-120..0`), `X-Wake-Reason` (`timer\|button\|boot\|unknown`) | **`200 OK`**: `application/octet-stream`, exact `96,000 B`, headers `ETag`, `X-Sleep-Seconds` · **`304 Not Modified`**: empty body, headers `ETag`, `X-Sleep-Seconds` |
-| **`GET /preview.png`** | `X-API-Key` required | Optional: `If-None-Match` | **`200 OK`**: `image/png`, `800 × 480` RGB PNG using strictly `#FFFFFF`, `#000000`, `#D02020`, headers `ETag`, `X-Sleep-Seconds` |
-| **`GET /api/v1/debug/state`** | `X-API-Key` required | — | **`200 OK`**: `application/json` sanitized snapshot (`etag`, `sleep_seconds`, `rendered_at`, `backends`, `last_telemetry`, `state` — zero secrets) |
+| **`GET /preview.png`** | `X-API-Key` or HTTP Basic Auth *(any username, password = `EINK_API_KEY`)* | Optional: `If-None-Match` | **`200 OK`**: `image/png`, `800 × 480` RGB PNG using strictly `#FFFFFF`, `#000000`, `#D02020`, headers `ETag`, `X-Sleep-Seconds` |
+| **`GET /api/v1/debug/state`** | `X-API-Key` or HTTP Basic Auth *(any username, password = `EINK_API_KEY`)* | — | **`200 OK`**: `application/json` sanitized snapshot (`etag`, `sleep_seconds`, `rendered_at`, `backends`, `last_telemetry`, `state` — zero secrets) |
 | **`GET /health`** | Unauthenticated *(rate-limited)* | — | **`200 OK`**: `{"status": "ok"}` (for Docker healthchecks) |
 
 #### Status Codes
