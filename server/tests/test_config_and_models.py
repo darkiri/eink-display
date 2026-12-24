@@ -22,9 +22,8 @@ from app.models import (
 )
 
 
-def _valid_env() -> dict[str, object]:
+def _ha_env() -> dict[str, object]:
     return {
-        "EINK_API_KEY": "super-secret-eink-key-123456",
         "HA_BASE_URL": "http://host.docker.internal:8123/",
         "HA_TOKEN": "ha-long-lived-token-value",
         "HA_ROOM_TEMP_ENTITY": "sensor.wohnzimmer_temperatur",
@@ -47,17 +46,54 @@ def _valid_env() -> dict[str, object]:
         "HA_DWD_WEATHER_ENTITY": "weather.dwd_weather_gilching",
         "HA_DWD_WARNINGS_ENTITY": "sensor.dwd_weather_warnings_landkreis_starnberg",
         "HA_TELEMETRY_WEBHOOK_ID": "",
+    }
+
+
+def _db_env() -> dict[str, object]:
+    return {
         "DB_CLIENT_ID": "db-client-id-value",
         "DB_API_KEY": "db-api-key-value",
     }
 
 
-def test_settings_valid_and_defaults() -> None:
+def _valid_env() -> dict[str, object]:
+    return {
+        "EINK_API_KEY": "super-secret-eink-key-123456",
+        **_ha_env(),
+        **_db_env(),
+    }
+
+
+def test_settings_standalone_only_api_key() -> None:
+    settings = Settings(_env_file=None, EINK_API_KEY="standalone-secret-key-1234")
+    assert settings.host == "127.0.0.1"
+    assert settings.port == 8085
+    assert settings.tz == "Europe/Berlin"
+    assert settings.ha_enabled is False
+    assert settings.db_enabled is False
+    assert settings.ha_base_url_str is None
+    assert "standalone-secret-key-1234" not in repr(settings)
+
+
+def test_settings_ha_only_and_db_only() -> None:
+    ha_only = Settings(_env_file=None, EINK_API_KEY="standalone-secret-key-1234", **_ha_env())
+    assert ha_only.ha_enabled is True
+    assert ha_only.db_enabled is False
+
+    db_only = Settings(_env_file=None, EINK_API_KEY="standalone-secret-key-1234", **_db_env())
+    assert db_only.ha_enabled is False
+    assert db_only.db_enabled is True
+
+
+def test_settings_valid_full_and_secret_redaction() -> None:
     settings = Settings(_env_file=None, **_valid_env())
     assert settings.host == "127.0.0.1"
     assert settings.port == 8085
     assert settings.tz == "Europe/Berlin"
+    assert settings.ha_enabled is True
+    assert settings.db_enabled is True
     assert settings.ha_base_url_str == "http://host.docker.internal:8123"
+    assert settings.ha_radiator_sensors is not None
     assert len(settings.ha_radiator_sensors) == 3
     assert settings.ha_telemetry_webhook_id is None
     assert settings.db_eva_number == "8004249"
@@ -74,15 +110,38 @@ def test_settings_valid_and_defaults() -> None:
         assert secret not in rendered_str
 
 
-@pytest.mark.parametrize(
-    "missing_key",
-    ["EINK_API_KEY", "HA_TOKEN", "DB_CLIENT_ID", "DB_API_KEY"],
-)
-def test_settings_missing_required_secret_fails(missing_key: str) -> None:
-    env = _valid_env()
-    env.pop(missing_key)
+def test_settings_missing_eink_api_key_fails() -> None:
     with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_settings_partial_ha_group_fails_closed() -> None:
+    env = {"EINK_API_KEY": "super-secret-eink-key-123456", "HA_BASE_URL": "http://127.0.0.1:8123"}
+    with pytest.raises(ValidationError, match="partially configured"):
         Settings(_env_file=None, **env)
+
+    # Webhook alone without HA group must fail closed
+    env_webhook = {
+        "EINK_API_KEY": "super-secret-eink-key-123456",
+        "HA_TELEMETRY_WEBHOOK_ID": "valid_webhook_1234",
+    }
+    with pytest.raises(ValidationError, match="HA_TELEMETRY_WEBHOOK_ID"):
+        Settings(_env_file=None, **env_webhook)
+
+
+def test_settings_partial_db_group_fails_closed() -> None:
+    with pytest.raises(ValidationError, match="partially configured"):
+        Settings(
+            _env_file=None,
+            EINK_API_KEY="super-secret-eink-key-123456",
+            DB_CLIENT_ID="only-client-id",
+        )
+    with pytest.raises(ValidationError, match="partially configured"):
+        Settings(
+            _env_file=None,
+            EINK_API_KEY="super-secret-eink-key-123456",
+            DB_API_KEY="only-api-key",
+        )
 
 
 @pytest.mark.parametrize(

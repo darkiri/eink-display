@@ -1,6 +1,11 @@
 # Secrets & local config (never commit)
 .env
-.env.local
+.env.*
+!.env.example
+secrets/
+*.secret
+*.key
+*.pem
 firmware/include/config.h
 
 # Python

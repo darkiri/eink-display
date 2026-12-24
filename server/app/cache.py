@@ -1,0 +1,145 @@
+"""Thread-safe RAM cache for pre-rendered frames and semantic ETag tracking."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+from datetime import datetime, timedelta
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from app.models import DashboardState, DeviceTelemetry
+from app.renderer.layout import render_dashboard
+
+STAND_REFRESH_INTERVAL = timedelta(minutes=60)
+
+
+class CachedFrame(BaseModel):
+    """Pre-rendered binary frame and RGB preview cached in memory."""
+
+    model_config = ConfigDict(frozen=True)
+
+    frame_bytes: bytes
+    preview_png: bytes
+    etag: str
+    rendered_at: datetime
+
+
+class TelemetryRecord(BaseModel):
+    """Most recently received ESP32 device telemetry."""
+
+    model_config = ConfigDict(frozen=True)
+
+    telemetry: DeviceTelemetry
+    received_at: datetime
+
+
+def etag_matches(if_none_match: str | None, current_etag: str) -> bool:
+    """Return True if ``If-None-Match`` matches ``current_etag`` (strong or weak)."""
+    if if_none_match is None:
+        return False
+    candidate = if_none_match.strip()
+    if candidate == "*":
+        return True
+    if candidate.startswith("W/"):
+        candidate = candidate[2:].strip()
+    return candidate == current_etag
+
+
+def _semantic_hash(state: DashboardState, now: datetime) -> str:
+    payload = json.dumps(
+        state.semantic_fingerprint_dict(now),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+class FrameCache:
+    """Caches the rendered 800x480 dual-plane frame in memory for <15 ms serving."""
+
+    def __init__(self, *, tz_name: str = "Europe/Berlin", initial_now: datetime) -> None:
+        self._tz_name = tz_name
+        self._lock = threading.Lock()
+        self._data_state = DashboardState(rendered_at=initial_now)
+        self._last_semantic_hash: str | None = None
+        self._last_rendered_at: datetime | None = None
+        self._cached_frame: CachedFrame | None = None
+        self._last_telemetry: TelemetryRecord | None = None
+
+    def record_telemetry(self, telemetry: DeviceTelemetry, now: datetime) -> None:
+        """Store latest ESP32 telemetry and apply battery updates to state."""
+        with self._lock:
+            self._last_telemetry = TelemetryRecord(telemetry=telemetry, received_at=now)
+            if telemetry.battery_v is not None:
+                self._data_state = self._data_state.model_copy(
+                    update={
+                        "battery_v": telemetry.battery_v,
+                        "battery_pct": telemetry.battery_pct,
+                    }
+                )
+
+    def update_state(self, **updates: Any) -> None:
+        """Apply validated domain updates (used by Milestone 4–5 pollers)."""
+        with self._lock:
+            self._data_state = self._data_state.model_copy(update=updates)
+
+    def get_or_render(self, now: datetime) -> CachedFrame:
+        """Return cached frame, re-rendering only when semantics change or >=60 min."""
+        with self._lock:
+            current_hash = _semantic_hash(self._data_state, now)
+            needs_render = (
+                self._cached_frame is None
+                or self._last_semantic_hash != current_hash
+                or self._last_rendered_at is None
+                or (now - self._last_rendered_at) >= STAND_REFRESH_INTERVAL
+            )
+            if needs_render:
+                render_state = self._data_state.model_copy(update={"rendered_at": now})
+                canvas = render_dashboard(render_state, tz_name=self._tz_name)
+                frame_bytes = canvas.to_frame_bytes()
+                preview_png = canvas.to_preview_png()
+                etag = f'"{hashlib.sha256(frame_bytes).hexdigest()}"'
+                self._data_state = render_state
+                self._last_semantic_hash = current_hash
+                self._last_rendered_at = now
+                self._cached_frame = CachedFrame(
+                    frame_bytes=frame_bytes,
+                    preview_png=preview_png,
+                    etag=etag,
+                    rendered_at=now,
+                )
+            assert self._cached_frame is not None
+            return self._cached_frame
+
+    def debug_snapshot(self, *, now: datetime, sleep_seconds: int, ha_enabled: bool, db_enabled: bool) -> dict[str, Any]:
+        """Return a sanitized debug dictionary containing zero secrets."""
+        frame = self.get_or_render(now)
+        with self._lock:
+            telemetry_data = (
+                None
+                if self._last_telemetry is None
+                else {
+                    "received_at": self._last_telemetry.received_at.isoformat(),
+                    "battery_v": self._last_telemetry.telemetry.battery_v,
+                    "battery_pct": self._last_telemetry.telemetry.battery_pct,
+                    "rssi_dbm": self._last_telemetry.telemetry.rssi_dbm,
+                    "wake_reason": self._last_telemetry.telemetry.wake_reason,
+                }
+            )
+            state_data = self._data_state.model_dump(mode="json")
+
+        return {
+            "etag": frame.etag,
+            "sleep_seconds": sleep_seconds,
+            "rendered_at": frame.rendered_at.isoformat(),
+            "backends": {
+                "home_assistant": "configured" if ha_enabled else "disabled",
+                "db_openboards": "configured" if db_enabled else "disabled",
+            },
+            "last_telemetry": telemetry_data,
+            "state": state_data,
+        }

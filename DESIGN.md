@@ -192,16 +192,39 @@ All sleep calculations run server-side using `zoneinfo.ZoneInfo("Europe/Berlin")
 - **No-Fallback Failure Handling:** If DB OpenBoards fails, Climate and Weather continue rendering normally. Once cached S-Bahn data is **`> 15 min` old**, never display old departure times as live — replace/flag them with Red **`S-Bahn-Daten veraltet (HH:MM)`**.
 - **Schema Verification Note:** In Milestone 5, capture one real anonymized response from the user's DB OpenBoards subscription as a test fixture to confirm exact nested JSON field paths.
 
-### 4.3 ESP32 ↔ Pi Wire Protocol
-- **`GET /api/v1/frame`**
-  - Request headers: `X-API-Key` (required), `If-None-Match` (optional RTC-cached ETag), `X-Battery-V`, `X-RSSI`, `X-Wake-Reason` (validated telemetry).
-  - Response `200 OK`: `application/octet-stream`, exactly **`96,000 bytes`** (`48,000 B` Black plane + `48,000 B` Red plane), headers `ETag`, `X-Sleep-Seconds`.
-  - Response `304 Not Modified`: Empty body, headers `ETag`, `X-Sleep-Seconds` (skips the 16–20 s EPD refresh).
-- **`GET /preview.png`** (`X-API-Key` required): Exact RGB preview PNG (`#FFFFFF`, `#000000`, `#D02020`) of the rendered dual-plane buffer for browser iteration.
-- **`GET /health`** (unauthenticated): Minimal `{"status": "ok"}` for Docker healthchecks.
-- **Semantic `ETag` vs. `Stand: HH:MM`:**
-  - Hash is computed over normalized data (`room_temp` rounded to `0.1 °C`, `radiator_temp` to `0.5 °C`, `humidity` to `1 %`, S8 departures/delays/disruptions, weather summary, warning state, battery bucket).
-  - `Stand: HH:MM` updates only when semantic data changes **or** `≥ 60 min` have elapsed — preserving real `304 Not Modified` battery savings without displaying an alarming stale timestamp.
+### 4.3 ESP32 ↔ Pi Wire Protocol *(Frozen Contract)*
+
+All endpoints allow **`GET` only**; any other HTTP method returns **`405 Method Not Allowed`** with `Allow: GET`. Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; img-src 'self'; frame-ancestors 'none'`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`.
+
+#### Binary Frame Format (`96,000 bytes`)
+- **Layout:** Two contiguous raw 1-bit planes:
+  - Bytes `0..47,999` (`48,000 B`): **Black plane**
+  - Bytes `48,000..95,999` (`48,000 B`): **Red plane**
+- **Geometry:** `800 × 480` px, row-major top-to-bottom (`y = 0..479`, `100 bytes/row`).
+- **Bit Packing:** MSB-first left-to-right within each byte (`bit 7 = x`, `bit 0 = x + 7`).
+- **Polarity (Active-Low):** `0` = ink active (Black or Red), `1` = white / no ink — matches `GxEPD2_750c_Z08::writeImage(buf, buf + 48000, 0, 0, 800, 480, false, false, false)` directly.
+- **Mutual Exclusion:** `red == 0` always forces `black = 1` so no pixel is active on both planes simultaneously.
+
+#### Endpoints
+
+| Endpoint | Auth | Request Headers | Response |
+| :--- | :--- | :--- | :--- |
+| **`GET /api/v1/frame`** | `X-API-Key` required | Optional: `If-None-Match` (`*`, `"<hex>"`, or `W/"<hex>"`, 16–64 hex chars), `X-Battery-V` (`2.5..4.5`), `X-RSSI` (`-120..0`), `X-Wake-Reason` (`timer\|button\|boot\|unknown`) | **`200 OK`**: `application/octet-stream`, exact `96,000 B`, headers `ETag`, `X-Sleep-Seconds` · **`304 Not Modified`**: empty body, headers `ETag`, `X-Sleep-Seconds` |
+| **`GET /preview.png`** | `X-API-Key` required | Optional: `If-None-Match` | **`200 OK`**: `image/png`, `800 × 480` RGB PNG using strictly `#FFFFFF`, `#000000`, `#D02020`, headers `ETag`, `X-Sleep-Seconds` |
+| **`GET /api/v1/debug/state`** | `X-API-Key` required | — | **`200 OK`**: `application/json` sanitized snapshot (`etag`, `sleep_seconds`, `rendered_at`, `backends`, `last_telemetry`, `state` — zero secrets) |
+| **`GET /health`** | Unauthenticated *(rate-limited)* | — | **`200 OK`**: `{"status": "ok"}` (for Docker healthchecks) |
+
+#### Status Codes
+- **`200 OK`** — Frame, preview PNG, debug JSON, or health payload returned.
+- **`304 Not Modified`** — `If-None-Match` matches the current strong `ETag`; ESP32 skips the 16–20 s EPD refresh.
+- **`401 Unauthorized`** — Missing or invalid `X-API-Key` (verified with constant-time `hmac.compare_digest`).
+- **`405 Method Not Allowed`** — HTTP method other than `GET`.
+- **`422 Unprocessable Entity`** — Malformed or out-of-range telemetry or `If-None-Match` headers.
+- **`429 Too Many Requests`** — Per-IP sliding-window rate limit exceeded (`Retry-After: 60`).
+
+#### Semantic `ETag` vs. `Stand: HH:MM`
+- The semantic fingerprint hashes normalized meaningful state (`room_temp` rounded to `0.1 °C`, `radiator_temp` to `0.5 °C`, `humidity` to `1 %`, S8 departures/delays/disruptions or `"stale"` marker, weather summary, warning state, `battery_pct` bucketed to `5 %`, `is_offline`) — deliberately excluding `rendered_at` and raw fetch timestamps.
+- The server re-renders and updates `Stand: HH:MM` only on initial boot, when the semantic fingerprint changes, **or** when `≥ 60 min` have elapsed since the last render. The HTTP `ETag` is the quoted strong SHA-256 hex digest of the rendered `96,000 B` frame (`"<64-hex>"`).
 
 ---
 

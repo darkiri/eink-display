@@ -11,8 +11,8 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 | **Pre-0** | Requirements, Research & Design Decisions | **Done** | UI/UX, S-Bahn APIs & architecture analyzed; all decisions locked |
 | **0** | Project Documentation & Repository Setup | **Done** | `README.md`, `DESIGN.md`, `MILESTONES.md`, `AGENTS.md`, `.gitignore`, `.env.example` |
 | **1** | Server Scaffold, Config & Schedule Engine | **Done** | `config.py`, `models.py`, `schedule.py`; 59 `pytest` tests passing |
-| **2** | ESP32 ↔ Pi Web Server API & Standalone Server | **Next** | Frozen wire contract + Dockerized server serving no-data image (no backend creds needed) |
-| **3** | 3-Color German E-Ink Renderer & Visual Previews | Pending | Full Concept A layout + visual previews (no backend creds needed) |
+| **2** | ESP32 ↔ Pi Web Server API & Standalone Server | **Done** | Frozen 96 KB wire contract, standalone FastAPI + Docker server; 73 `pytest` tests passing |
+| **3** | 3-Color German E-Ink Renderer & Visual Previews | **Next** | Full Concept A layout + visual previews (no backend creds needed) |
 | **4** | Home Assistant Data Integration | Pending | Climate, HA device names, DWD weather/warnings & telemetry (independent of DB) |
 | **5** | DB OpenBoards v1 S-Bahn Data Integration | Pending | Neugilching S8 real-time departures & disruptions (independent of HA) |
 | **6** | PlatformIO ESP32-S3 Firmware & Bench Verification | Pending | Depends only on Milestone 2 API; flash & test XIAO EE04 end-to-end |
@@ -55,21 +55,16 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 - [x] Added [server/tests/test_schedule.py](server/tests/test_schedule.py) and [server/tests/test_config_and_models.py](server/tests/test_config_and_models.py) covering weekday commute, weekends, boundary clamping (`05:59`, `08:25`, `08:30`, `22:55`, `23:00`), CET/CEST DST transitions, fail-closed config, and domain model rules.
 - [x] Verified `pytest` passes (`55 passed`).
 
-### Milestone 2: ESP32 ↔ Pi Web Server API & Standalone No-Data Server *(Next)*
-- [ ] Formally freeze the ESP32 ↔ Pi HTTP wire contract in `DESIGN.md` §4.3:
-  - Exact bit/byte packing order of the `96,000 B` dual-plane payload (`48,000 B` Black MSB-first, `0=black`/`1=white` verified against `GxEPD2_750c_Z08::writeImage` + `48,000 B` Red).
-  - Endpoints: `GET /api/v1/frame`, `GET /preview.png`, `GET /api/v1/debug/state`, `GET /health`.
-  - Request headers: `X-API-Key`, `If-None-Match`, `X-Battery-V`, `X-RSSI`, `X-Wake-Reason`.
-  - Response headers: `ETag`, `X-Sleep-Seconds`.
-  - Status codes: `200`, `304`, `401`, `422`, `429`.
-- [ ] Update `server/app/config.py` so `EINK_API_KEY` remains strictly required on startup, while Home Assistant (`HA_*`) and DB OpenBoards (`DB_*`) settings become **independently optional** backend groups (omitted group disables that backend cleanly; partially provided group or empty secrets fail closed on startup).
-- [ ] Implement `server/app/renderer/canvas.py` (dual 1-bit `800 × 480` Black + Red canvases, `96,000 B` binary frame export, RGB `#FFFFFF`/`#000000`/`#D02020` PNG preview export) and a clean initial German no-data placeholder renderer (`Stand: HH:MM`, battery status if reported, and `"Keine Daten konfiguriert"` panels).
-- [ ] Implement `server/app/cache.py` (semantic SHA-256 `ETag`, `Stand: HH:MM` update policy, in-RAM `96,000 B` frame & `preview.png` cache).
-- [ ] Implement `server/app/main.py` (FastAPI endpoints, constant-time `X-API-Key` auth via `hmac.compare_digest`, per-IP rate limiting, strict security headers, GET allow-list, Pydantic telemetry header validation, log scrubbing).
-- [ ] Create non-root, read-only `server/Dockerfile` and root `docker-compose.yml` (with `extra_hosts` for HA host networking when enabled) so the server can run on the Raspberry Pi immediately without HA or DB credentials.
-- [ ] Add `server/tests/test_api.py` (standalone boot with only `EINK_API_KEY`, auth, rate limit, `200` `96,000 B` vs `304`, security headers, malformed header rejection, partial-backend fail-closed config tests) and verify `pytest` passes.
+### Milestone 2: ESP32 ↔ Pi Web Server API & Standalone No-Data Server *(Done)*
+- [x] Formally froze the ESP32 ↔ Pi HTTP wire contract in [DESIGN.md](DESIGN.md) §4.3 (`96,000 B` Black+Red MSB-first active-low layout, endpoints, headers, status codes, semantic `ETag`).
+- [x] Updated [server/app/config.py](server/app/config.py) so `EINK_API_KEY` remains strictly required on startup, while Home Assistant (`HA_*`) and DB OpenBoards (`DB_*`) settings are independently optional all-or-nothing backend groups (fail-closed if partially configured).
+- [x] Implemented [server/app/renderer/canvas.py](server/app/renderer/canvas.py) (dual 1-bit `800 × 480` Black + Red planes with byte-level red-over-black masking, `96,000 B` export, strict 3-color RGB PNG preview) and standalone German no-data placeholder layout in [server/app/renderer/layout.py](server/app/renderer/layout.py).
+- [x] Implemented [server/app/cache.py](server/app/cache.py) (semantic SHA-256 `ETag`, 60-min `Stand: HH:MM` policy, RAM cache).
+- [x] Implemented [server/app/main.py](server/app/main.py) (constant-time `X-API-Key` auth, bounded per-IP rate limiting, GET-only allow-list, security headers, Pydantic telemetry header validation).
+- [x] Created hardened non-root, read-only [server/Dockerfile](server/Dockerfile), [docker-compose.yml](docker-compose.yml), and root/`.dockerignore` + `.gitignore` secret guards.
+- [x] Added [server/tests/test_api.py](server/tests/test_api.py) and expanded [server/tests/test_config_and_models.py](server/tests/test_config_and_models.py); verified `pytest` passes (`73 passed`).
 
-### Milestone 3: 3-Color German E-Ink Dashboard Renderer & Visual Previews
+### Milestone 3: 3-Color German E-Ink Dashboard Renderer & Visual Previews *(Next)*
 - [ ] Bundle open-source fonts (`Roboto` or `IBM Plex Sans`, Regular/Medium/Bold, German glyphs) in `server/assets/fonts/`.
 - [ ] Bundle/generate crisp bold-stroke 1-bit icons (weather, radiator, droplet, wind, sun, battery, warning) in `server/assets/icons/`.
 - [ ] Implement `server/app/renderer/text_utils.py` (pixel-exact wrapping, S-Bahn boilerplate stripping, German abbreviations, DIN 5008 formatters).
