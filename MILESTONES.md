@@ -10,9 +10,9 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 | :--- | :--- | :--- | :--- |
 | **Pre-0** | Requirements, Research & Design Decisions | **Done** | UI/UX, S-Bahn APIs & architecture analyzed; all decisions locked |
 | **0** | Project Documentation & Repository Setup | **Done** | `README.md`, `DESIGN.md`, `MILESTONES.md`, `AGENTS.md`, `.gitignore`, `.env.example` |
-| **1** | Server Scaffold, Config & Schedule Engine | **Next** | Can start immediately (no API keys needed) |
+| **1** | Server Scaffold, Config & Schedule Engine | **Done** | `config.py`, `models.py`, `schedule.py`; 55 `pytest` tests passing |
 | **2** | Home Assistant & DB OpenBoards v1 Clients | Pending | Needs user HA entity IDs/token + DB API key for live fixture verification |
-| **3** | 3-Color German E-Ink Renderer & Visual Previews | Pending | Can start immediately with fixture data (no API keys needed) |
+| **3** | 3-Color German E-Ink Renderer & Visual Previews | **Next** | Can start immediately with fixture data (no API keys needed) |
 | **4** | FastAPI Server, Pollers, Telemetry & Docker | Pending | Combines Milestones 1–3 + security hardening + `docker-compose.yml` |
 | **5** | PlatformIO ESP32-S3 Firmware & Hardware Verification | Pending | Flash XIAO EE04, verify jumpers, display, `KEY0`, ADC & deep sleep |
 
@@ -45,14 +45,14 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 
 ## Upcoming Milestones
 
-### Milestone 1: Server Scaffold, Config & Schedule Engine *(Next)*
-- [ ] Run dependency safety scan before pinning Python packages (`fastapi`, `uvicorn`, `httpx`, `pydantic-settings`, `pillow`, `pytest`).
-- [ ] Create `server/pyproject.toml` and package layout under `server/app/` and `server/tests/`.
-- [ ] Implement `server/app/config.py` (Pydantic Settings, fail-closed required secrets, zero hardcoded defaults).
-- [ ] Implement `server/app/models.py` (`ClimateData`, `RadiatorReading`, `Departure`, `WeatherDay`, `WeatherWarning`, `DashboardState`).
-- [ ] Implement `server/app/schedule.py` (`Europe/Berlin` DST-safe sleep calculator + `180 s` min guardrail).
-- [ ] Add `server/tests/test_schedule.py` covering weekday commute, weekends, boundary clamping (`05:59`, `08:25`, `08:30`, `22:55`, `23:00`), and CET/CEST DST transitions.
-- [ ] Verify `pytest` passes.
+### Milestone 1: Server Scaffold, Config & Schedule Engine *(Done)*
+- [x] Checked dependency safety scanner (`scan_dependencies` skill — SecureCoder extension not active in this environment; skipped per skill rules).
+- [x] Created [server/pyproject.toml](server/pyproject.toml) and package layout under `server/app/` and `server/tests/`.
+- [x] Implemented [server/app/config.py](server/app/config.py) (Pydantic Settings, fail-closed required secrets, missing/empty secret rejection, HTTPS enforcement on `DB_OPENBOARDS_URL`, `127.0.0.1` default host, regex allow-lists for HA entity & webhook IDs).
+- [x] Implemented [server/app/models.py](server/app/models.py) (`ClimateData`, `RadiatorReading`, `Departure`, `WeatherDay`, `WeatherWarning`, `DeviceTelemetry`, `DashboardState`, `sanitize_text`, `estimate_lipo_pct`, semantic fingerprint).
+- [x] Implemented [server/app/schedule.py](server/app/schedule.py) (`Europe/Berlin` DST-safe sleep calculator, `180 s` min guardrail, `is_sbahn_polling_active`).
+- [x] Added [server/tests/test_schedule.py](server/tests/test_schedule.py) and [server/tests/test_config_and_models.py](server/tests/test_config_and_models.py) covering weekday commute, weekends, boundary clamping (`05:59`, `08:25`, `08:30`, `22:55`, `23:00`), CET/CEST DST transitions, fail-closed config, and domain model rules.
+- [x] Verified `pytest` passes (`55 passed`).
 
 ### Milestone 2: Home Assistant & DB OpenBoards v1 Clients
 - [ ] Implement `server/app/clients/home_assistant.py`:
@@ -65,7 +65,7 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 - [ ] Run live diagnostic script against user's HA & DB OpenBoards API key, save anonymized JSON fixtures in `server/tests/fixtures/`, and confirm exact nested field paths.
 - [ ] Add `test_home_assistant.py` and `test_db_openboards.py` covering all parsing edge cases.
 
-### Milestone 3: 3-Color German E-Ink Renderer & Visual Previews
+### Milestone 3: 3-Color German E-Ink Renderer & Visual Previews *(Next)*
 - [ ] Bundle open-source fonts (`Roboto` or `IBM Plex Sans`, Regular/Medium/Bold, German glyphs) in `server/assets/fonts/`.
 - [ ] Bundle/generate crisp bold-stroke 1-bit icons (weather, radiator, droplet, wind, sun, battery, warning) in `server/assets/icons/`.
 - [ ] Implement `server/app/renderer/canvas.py` (dual 1-bit `'1'` planes, `fontmode="1"`, red-over-black masking, `96,000 B` packing, RGB preview export).
@@ -93,7 +93,7 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 
 ## Next Steps & Prerequisites Needed From User
 
-- **Can start immediately (no credentials required):** **Milestone 1** (scaffold, config, schedule engine) and **Milestone 3** (3-color German renderer & visual previews with synthetic fixtures).
+- **Can start immediately (no credentials required):** **Milestone 3** (3-color German renderer & visual previews with synthetic fixtures).
 - **Needed before live verification in Milestone 2:**
   - `DB_CLIENT_ID` and `DB_API_KEY` from DB API Marketplace (`OpenBoards` subscription)
   - `HA_BASE_URL`, `HA_TOKEN`, and entity IDs (`HA_ROOM_TEMP_ENTITY`, 3× radiator temp/humidity pairs, `HA_DWD_WEATHER_ENTITY`, `HA_DWD_WARNINGS_ENTITY`)
