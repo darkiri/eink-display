@@ -247,6 +247,24 @@ def create_app(
             headers=common_headers,
         )
 
+    @app.get("/api/v1/dashboard", dependencies=[Depends(require_api_key_or_basic)])
+    async def get_dashboard(
+        if_none_match: str | None = Header(default=None, alias="If-None-Match"),
+    ) -> Response:
+        validated_inm = _validate_if_none_match(if_none_match)
+        now = now_fn()
+        payload, cached = frame_cache.dashboard_payload(now=now)
+        sleep_seconds = compute_sleep_seconds(now, tz_name=cfg.tz)
+        common_headers = {
+            "ETag": cached.etag,
+            "X-Sleep-Seconds": str(sleep_seconds),
+        }
+
+        if etag_matches(validated_inm, cached.etag):
+            return Response(status_code=304, headers=common_headers)
+
+        return JSONResponse(content=payload, status_code=200, headers=common_headers)
+
     @app.get("/preview.png", dependencies=[Depends(require_api_key_or_basic)])
     async def get_preview(
         if_none_match: str | None = Header(default=None, alias="If-None-Match"),

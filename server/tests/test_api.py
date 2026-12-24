@@ -111,7 +111,10 @@ async def test_health_unauthenticated_and_security_headers() -> None:
     _assert_security_headers(resp)
 
 
-@pytest.mark.parametrize("path", ["/api/v1/frame", "/preview.png", "/api/v1/debug/state"])
+@pytest.mark.parametrize(
+    "path",
+    ["/api/v1/frame", "/api/v1/dashboard", "/preview.png", "/api/v1/debug/state"],
+)
 async def test_protected_endpoints_reject_missing_or_wrong_key(path: str) -> None:
     clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
     app = create_app(_make_settings(), clock=clock)
@@ -255,7 +258,7 @@ async def test_basic_auth_on_browser_endpoints() -> None:
         transport=httpx.ASGITransport(app=app),
         base_url="http://testserver",
     ) as client:
-        for path in ("/preview.png", "/api/v1/debug/state"):
+        for path in ("/api/v1/dashboard", "/preview.png", "/api/v1/debug/state"):
             unauth = await client.get(path)
             assert unauth.status_code == 401
             assert 'Basic realm="eink-server"' in unauth.headers.get("WWW-Authenticate", "")
@@ -279,6 +282,57 @@ async def test_basic_auth_on_browser_endpoints() -> None:
         # /api/v1/frame stays strictly X-API-Key only
         frame_basic = await client.get("/api/v1/frame", headers=_basic(f"eink:{TEST_API_KEY}"))
         assert frame_basic.status_code == 401
+
+
+async def test_dashboard_json_endpoint_structure_and_etag() -> None:
+    clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
+    app = create_app(_make_settings(), clock=clock)
+    auth = {"X-API-Key": TEST_API_KEY}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        r1 = await client.get("/api/v1/dashboard", headers=auth)
+        assert r1.status_code == 200
+        assert r1.headers["content-type"].startswith("application/json")
+        etag = r1.headers["ETag"]
+        assert int(r1.headers["X-Sleep-Seconds"]) >= 180
+        _assert_security_headers(r1)
+
+        body = r1.json()
+        assert TEST_API_KEY not in r1.text
+        assert set(body.keys()) == {
+            "rendered_at",
+            "is_offline",
+            "battery",
+            "climate",
+            "sbahn",
+            "weather",
+        }
+        assert body["is_offline"] is False
+        assert body["battery"] == {"voltage_v": None, "percent": None}
+        assert body["climate"] == {
+            "room_temperature_c": None,
+            "radiators": [],
+            "fetched_at": None,
+        }
+        assert body["sbahn"]["line"] == "S8"
+        assert body["sbahn"]["station"] == "Neugilching"
+        assert body["sbahn"]["direction"] == "München"
+        assert body["sbahn"]["departures"] == []
+        assert body["sbahn"]["is_stale"] is True
+        assert body["weather"] == {
+            "today": None,
+            "tomorrow": None,
+            "warning": None,
+            "fetched_at": None,
+        }
+
+        # Matching ETag yields 304 Not Modified
+        r2 = await client.get("/api/v1/dashboard", headers={**auth, "If-None-Match": etag})
+        assert r2.status_code == 304
+        assert r2.content == b""
 
 
 async def test_rate_limiter_enforced_429() -> None:

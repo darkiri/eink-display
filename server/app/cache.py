@@ -115,6 +115,95 @@ class FrameCache:
             assert self._cached_frame is not None
             return self._cached_frame
 
+    def dashboard_payload(self, *, now: datetime) -> tuple[dict[str, Any], CachedFrame]:
+        """Return structured JSON data representing everything shown on the image."""
+        frame = self.get_or_render(now)
+        with self._lock:
+            state = self._data_state
+
+        if state.climate is not None:
+            climate_data: dict[str, Any] = {
+                "room_temperature_c": state.climate.room_temperature_c,
+                "radiators": [
+                    {
+                        "name": rad.name,
+                        "temperature_c": rad.temperature_c,
+                        "humidity_pct": rad.humidity_pct,
+                        "is_humidity_alert": rad.is_humidity_alert,
+                    }
+                    for rad in state.climate.radiators
+                ],
+                "fetched_at": state.climate.fetched_at.isoformat(),
+            }
+        else:
+            climate_data = {
+                "room_temperature_c": None,
+                "radiators": [],
+                "fetched_at": None,
+            }
+
+        def _serialize_dep(dep: Any) -> dict[str, Any]:
+            return {
+                "line": dep.line,
+                "scheduled_time": dep.scheduled_time.isoformat(),
+                "forecast_time": None if dep.forecast_time is None else dep.forecast_time.isoformat(),
+                "effective_time": dep.effective_time.isoformat(),
+                "delay_minutes": dep.delay_minutes,
+                "is_significant_delay": dep.is_significant_delay,
+                "destination": dep.destination,
+                "planned_destination": dep.planned_destination,
+                "is_early_termination": dep.is_early_termination,
+                "cancelled": dep.cancelled,
+                "platform": dep.platform,
+                "platform_changed": dep.platform_changed,
+            }
+
+        payload: dict[str, Any] = {
+            "rendered_at": frame.rendered_at.isoformat(),
+            "is_offline": state.is_offline,
+            "battery": {
+                "voltage_v": state.battery_v,
+                "percent": state.battery_pct,
+            },
+            "climate": climate_data,
+            "sbahn": {
+                "line": "S8",
+                "station": "Neugilching",
+                "direction": "München",
+                "departures": [_serialize_dep(dep) for dep in state.departures],
+                "disruption": state.sbahn_disruption,
+                "is_betriebsruhe": state.sbahn_is_betriebsruhe,
+                "next_morning": (
+                    None
+                    if state.sbahn_next_morning is None
+                    else _serialize_dep(state.sbahn_next_morning)
+                ),
+                "fetched_at": (
+                    None if state.sbahn_fetched_at is None else state.sbahn_fetched_at.isoformat()
+                ),
+                "is_stale": state.is_sbahn_stale(now),
+            },
+            "weather": {
+                "today": (
+                    None if state.weather_today is None else state.weather_today.model_dump(mode="json")
+                ),
+                "tomorrow": (
+                    None
+                    if state.weather_tomorrow is None
+                    else state.weather_tomorrow.model_dump(mode="json")
+                ),
+                "warning": (
+                    None
+                    if state.weather_warning is None
+                    else state.weather_warning.model_dump(mode="json")
+                ),
+                "fetched_at": (
+                    None if state.weather_fetched_at is None else state.weather_fetched_at.isoformat()
+                ),
+            },
+        }
+        return payload, frame
+
     def debug_snapshot(self, *, now: datetime, sleep_seconds: int, ha_enabled: bool, db_enabled: bool) -> dict[str, Any]:
         """Return a sanitized debug dictionary containing zero secrets."""
         frame = self.get_or_render(now)
