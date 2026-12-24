@@ -148,8 +148,6 @@ async def test_non_get_methods_rejected_405(method: str) -> None:
 async def test_frame_200_304_etag_and_60min_refresh() -> None:
     clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
     app = create_app(_make_settings(), clock=clock)
-    # Mark S-Bahn data as active (Betriebsruhe) so static ETag 304 caching is exercised
-    app.state.frame_cache.update_state(sbahn_is_betriebsruhe=True, sbahn_fetched_at=clock.now)
     auth = {"X-API-Key": TEST_API_KEY}
 
     async with httpx.AsyncClient(
@@ -197,7 +195,7 @@ async def test_frame_200_304_etag_and_60min_refresh() -> None:
         assert r4.headers["ETag"] != etag1
 
 
-async def test_pet_placeholder_randomizes_without_immediate_repeat() -> None:
+async def test_pet_placeholder_randomizes_without_influencing_etag() -> None:
     clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
     app = create_app(_make_settings(), clock=clock)
     auth = {"X-API-Key": TEST_API_KEY}
@@ -206,23 +204,41 @@ async def test_pet_placeholder_randomizes_without_immediate_repeat() -> None:
         transport=httpx.ASGITransport(app=app),
         base_url="http://testserver",
     ) as client:
-        etags: list[str] = []
-        for _ in range(18):
+        # Unconditional requests (e.g. browser refresh / cold boot) serve randomized
+        # pet images without immediate repeats while keeping the EXACT same semantic ETag.
+        frames: list[bytes] = []
+        etags: set[str] = set()
+        for _ in range(12):
             resp = await client.get("/api/v1/frame", headers=auth)
             assert resp.status_code == 200
             assert len(resp.content) == FRAME_BYTES
-            etags.append(resp.headers["ETag"])
+            frames.append(resp.content)
+            etags.add(resp.headers["ETag"])
 
-        # Never repeats the immediately preceding portrait; draws multiple distinct ones
-        for prev, curr in zip(etags, etags[1:]):
+        assert len(etags) == 1
+        semantic_etag = next(iter(etags))
+        for prev, curr in zip(frames, frames[1:]):
             assert prev != curr
-        assert len(set(etags)) >= 5
+        assert len(set(frames)) >= 4
 
-        # /preview.png also picks a fresh portrait on consecutive requests
+        # /preview.png refreshes serve different PNGs while keeping the same semantic ETag
         p1 = await client.get("/preview.png", headers=auth)
         p2 = await client.get("/preview.png", headers=auth)
         assert p1.status_code == 200 and p2.status_code == 200
-        assert p1.headers["ETag"] != p2.headers["ETag"]
+        assert p1.headers["ETag"] == semantic_etag
+        assert p2.headers["ETag"] == semantic_etag
+        assert p1.content != p2.content
+
+        # ESP32 sending If-None-Match with semantic_etag gets 304 Not Modified even after
+        # preview refreshes, because sensor/S-Bahn/weather data has not changed.
+        clock.advance(minutes=10)
+        esp_check = await client.get(
+            "/api/v1/frame",
+            headers={**auth, "If-None-Match": semantic_etag},
+        )
+        assert esp_check.status_code == 304
+        assert esp_check.content == b""
+        assert esp_check.headers["ETag"] == semantic_etag
 
 
 async def test_telemetry_updates_and_header_validation() -> None:

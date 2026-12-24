@@ -317,7 +317,11 @@ def create_app(
                 background_tasks.add(task)
                 task.add_done_callback(background_tasks.discard)
 
-        cached = frame_cache.get_or_render(now, advance_placeholder=True)
+        cached = frame_cache.get_or_render(
+            now,
+            if_none_match=validated_inm,
+            rotate_pet_on_serve=True,
+        )
         sleep_seconds = compute_sleep_seconds(now, tz_name=cfg.tz)
         common_headers = {
             "ETag": cached.etag,
@@ -358,7 +362,11 @@ def create_app(
     ) -> Response:
         validated_inm = _validate_if_none_match(if_none_match)
         now = now_fn()
-        cached = frame_cache.get_or_render(now, advance_placeholder=True)
+        cached = frame_cache.get_or_render(
+            now,
+            if_none_match=validated_inm,
+            rotate_pet_on_serve=True,
+        )
         sleep_seconds = compute_sleep_seconds(now, tz_name=cfg.tz)
         common_headers = {
             "ETag": cached.etag,

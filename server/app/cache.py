@@ -96,54 +96,88 @@ class FrameCache:
         with self._lock:
             self._data_state = self._data_state.model_copy(update=updates)
 
-    def get_or_render(self, now: datetime, *, advance_placeholder: bool = False) -> CachedFrame:
-        """Return cached frame, re-rendering when semantics change, >=60 min, or pet rotates."""
+    def _pick_next_pet_variant(self) -> int:
+        total = len(PET_PLACEHOLDER_VARIANTS)
+        if total <= 1:
+            return 0
+        if self._last_pet_variant is None:
+            return self._rng.randrange(total)
+        choices = [i for i in range(total) if i != self._last_pet_variant]
+        return self._rng.choice(choices)
+
+    def get_or_render(
+        self,
+        now: datetime,
+        *,
+        if_none_match: str | None = None,
+        rotate_pet_on_serve: bool = False,
+    ) -> CachedFrame:
+        """Return cached frame with purely semantic ETag (independent of pet pictures).
+
+        - ETag depends ONLY on normalized climate/S-Bahn/weather/battery/offline state
+          and the render timestamp (refreshed on semantic change or >=60 min).
+        - If ``if_none_match`` matches the current semantic ETag and no semantic
+          change / 60-min refresh occurred, returns the cached frame immediately
+          without re-rendering or changing the pet portrait (yielding ``304``).
+        - Otherwise, when serving a ``200`` image with ``rotate_pet_on_serve=True``,
+          renders a fresh random pet portrait while keeping the semantic ETag intact.
+        """
         with self._lock:
             showing_pet = uses_pet_placeholder(self._data_state)
-            if showing_pet:
-                total = len(PET_PLACEHOLDER_VARIANTS)
-                if advance_placeholder:
-                    if total <= 1:
-                        pet_variant = 0
-                    elif self._last_pet_variant is None:
-                        pet_variant = self._rng.randrange(total)
-                    else:
-                        choices = [i for i in range(total) if i != self._last_pet_variant]
-                        pet_variant = self._rng.choice(choices)
-                else:
-                    pet_variant = self._last_pet_variant if self._last_pet_variant is not None else 0
-            else:
-                pet_variant = 0
-
             current_hash = _semantic_hash(self._data_state, now)
-            needs_render = (
+            semantic_changed = (
                 self._cached_frame is None
                 or self._last_semantic_hash != current_hash
                 or self._last_rendered_at is None
                 or (now - self._last_rendered_at) >= STAND_REFRESH_INTERVAL
-                or (showing_pet and pet_variant != self._last_pet_variant)
             )
-            if needs_render:
-                render_state = self._data_state.model_copy(update={"rendered_at": now})
+
+            if not semantic_changed and self._cached_frame is not None:
+                if etag_matches(if_none_match, self._cached_frame.etag):
+                    return self._cached_frame
+                if not (rotate_pet_on_serve and showing_pet):
+                    return self._cached_frame
+
+                # Serving 200 (e.g. browser refresh or cold boot) while semantics are
+                # unchanged: pick a fresh random pet but preserve the semantic ETag
+                # and original rendered_at so clients holding that ETag still get 304.
+                pet_variant = self._pick_next_pet_variant()
+                assert self._last_rendered_at is not None
+                render_state = self._data_state.model_copy(update={"rendered_at": self._last_rendered_at})
                 canvas = render_dashboard(
                     render_state,
                     tz_name=self._tz_name,
                     pet_variant=pet_variant,
                 )
-                frame_bytes = canvas.to_frame_bytes()
-                preview_png = canvas.to_preview_png()
-                etag = f'"{hashlib.sha256(frame_bytes).hexdigest()}"'
-                self._data_state = render_state
-                self._last_semantic_hash = current_hash
-                self._last_rendered_at = now
-                self._last_pet_variant = pet_variant if showing_pet else None
+                self._last_pet_variant = pet_variant
                 self._cached_frame = CachedFrame(
-                    frame_bytes=frame_bytes,
-                    preview_png=preview_png,
-                    etag=etag,
-                    rendered_at=now,
+                    frame_bytes=canvas.to_frame_bytes(),
+                    preview_png=canvas.to_preview_png(),
+                    etag=self._cached_frame.etag,
+                    rendered_at=self._last_rendered_at,
                 )
-            assert self._cached_frame is not None
+                return self._cached_frame
+
+            # Semantic data changed or >=60 min elapsed -> compute new semantic ETag
+            pet_variant = self._pick_next_pet_variant() if showing_pet else 0
+            render_state = self._data_state.model_copy(update={"rendered_at": now})
+            canvas = render_dashboard(
+                render_state,
+                tz_name=self._tz_name,
+                pet_variant=pet_variant,
+            )
+            etag_seed = f"{current_hash}|{now.isoformat()}".encode("utf-8")
+            etag = f'"{hashlib.sha256(etag_seed).hexdigest()}"'
+            self._data_state = render_state
+            self._last_semantic_hash = current_hash
+            self._last_rendered_at = now
+            self._last_pet_variant = pet_variant if showing_pet else None
+            self._cached_frame = CachedFrame(
+                frame_bytes=canvas.to_frame_bytes(),
+                preview_png=canvas.to_preview_png(),
+                etag=etag,
+                rendered_at=now,
+            )
             return self._cached_frame
 
     def dashboard_payload(self, *, now: datetime) -> tuple[dict[str, Any], CachedFrame]:
