@@ -197,7 +197,7 @@ async def test_frame_200_304_etag_and_60min_refresh() -> None:
         assert r4.headers["ETag"] != etag1
 
 
-async def test_cat_placeholder_rotates_on_every_request() -> None:
+async def test_pet_placeholder_randomizes_without_immediate_repeat() -> None:
     clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
     app = create_app(_make_settings(), clock=clock)
     auth = {"X-API-Key": TEST_API_KEY}
@@ -207,20 +207,18 @@ async def test_cat_placeholder_rotates_on_every_request() -> None:
         base_url="http://testserver",
     ) as client:
         etags: list[str] = []
-        frames: list[bytes] = []
-        for _ in range(8):
+        for _ in range(18):
             resp = await client.get("/api/v1/frame", headers=auth)
             assert resp.status_code == 200
             assert len(resp.content) == FRAME_BYTES
             etags.append(resp.headers["ETag"])
-            frames.append(resp.content)
 
-        # First 7 requests rotate through 7 distinct cat portraits, 8th wraps to 1st
-        assert len(set(etags[:7])) == 7
-        assert etags[7] == etags[0]
-        assert frames[7] == frames[0]
+        # Never repeats the immediately preceding portrait; draws multiple distinct ones
+        for prev, curr in zip(etags, etags[1:]):
+            assert prev != curr
+        assert len(set(etags)) >= 5
 
-        # /preview.png also rotates on every request
+        # /preview.png also picks a fresh portrait on consecutive requests
         p1 = await client.get("/preview.png", headers=auth)
         p2 = await client.get("/preview.png", headers=auth)
         assert p1.status_code == 200 and p2.status_code == 200

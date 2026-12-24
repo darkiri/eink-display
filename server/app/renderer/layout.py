@@ -222,11 +222,14 @@ def _draw_departure_row(
     canvas.text((dest_x, y + 4), dest_clean, font=font_dest, color=dest_color)
 
 
-CAT_PLACEHOLDER_VARIANTS = tuple(f"cat_placeholder_{idx}" for idx in range(7))
+PET_PLACEHOLDER_VARIANTS: tuple[str, ...] = (
+    *(f"cat_placeholder_{idx}" for idx in range(7)),
+    *(f"dog_placeholder_{idx}" for idx in range(5)),
+)
 
 
-def uses_cat_placeholder(state: DashboardState) -> bool:
-    """Return True when S-Bahn data is not yet configured and the cat placeholder is shown."""
+def uses_pet_placeholder(state: DashboardState) -> bool:
+    """Return True when S-Bahn data is not yet configured and a pet placeholder is shown."""
     return (
         state.sbahn_fetched_at is None
         and not state.departures
@@ -239,17 +242,17 @@ def _draw_sbahn_section(
     state: DashboardState,
     tz: ZoneInfo,
     *,
-    cat_variant: int = 0,
+    pet_variant: int = 0,
 ) -> None:
-    # Unconfigured S-Bahn state: render rotating dithered cat head portraits
-    if uses_cat_placeholder(state):
-        variant_name = CAT_PLACEHOLDER_VARIANTS[cat_variant % len(CAT_PLACEHOLDER_VARIANTS)]
-        cat_mask, cat_red = load_icon(variant_name)
-        cat_x = LEFT_COL_CX - cat_mask.width // 2
-        cat_y = 250 + (468 - 250 - cat_mask.height) // 2
-        canvas.paste_mask((cat_x, cat_y), cat_mask, color="black")
-        if cat_red is not None:
-            canvas.paste_mask((cat_x, cat_y), cat_red, color="red")
+    # Unconfigured S-Bahn state: render randomized dithered cat/dog portrait
+    if uses_pet_placeholder(state):
+        variant_name = PET_PLACEHOLDER_VARIANTS[pet_variant % len(PET_PLACEHOLDER_VARIANTS)]
+        pet_mask, pet_red = load_icon(variant_name)
+        pet_x = LEFT_COL_CX - pet_mask.width // 2
+        pet_y = 250 + (468 - 250 - pet_mask.height) // 2
+        canvas.paste_mask((pet_x, pet_y), pet_mask, color="black")
+        if pet_red is not None:
+            canvas.paste_mask((pet_x, pet_y), pet_red, color="red")
         return
 
     font_badge = load_font(16, "bold")
@@ -494,7 +497,7 @@ def render_dashboard(
     state: DashboardState,
     *,
     tz_name: str = "Europe/Berlin",
-    cat_variant: int = 0,
+    pet_variant: int = 0,
 ) -> DualPlaneCanvas:
     """Render ``state`` onto an 800x480 dual-plane 1-bit canvas (Concept A)."""
     tz = ZoneInfo(tz_name)
@@ -506,7 +509,7 @@ def render_dashboard(
 
     _draw_climate_section(canvas, state)
     canvas.hline(LEFT_COL_X0, LEFT_COL_X1, 248, thickness=2, color="black")
-    _draw_sbahn_section(canvas, state, tz, cat_variant=cat_variant)
+    _draw_sbahn_section(canvas, state, tz, pet_variant=pet_variant)
 
     has_warning = state.weather_warning is not None and state.weather_warning.level > 0
     if has_warning:

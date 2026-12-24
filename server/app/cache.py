@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import threading
 from datetime import datetime, timedelta
 from typing import Any
@@ -11,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from app.models import DashboardState, DeviceTelemetry
-from app.renderer.layout import CAT_PLACEHOLDER_VARIANTS, render_dashboard, uses_cat_placeholder
+from app.renderer.layout import PET_PLACEHOLDER_VARIANTS, render_dashboard, uses_pet_placeholder
 
 STAND_REFRESH_INTERVAL = timedelta(minutes=60)
 
@@ -61,7 +62,13 @@ def _semantic_hash(state: DashboardState, now: datetime) -> str:
 class FrameCache:
     """Caches the rendered 800x480 dual-plane frame in memory for <15 ms serving."""
 
-    def __init__(self, *, tz_name: str = "Europe/Berlin", initial_now: datetime) -> None:
+    def __init__(
+        self,
+        *,
+        tz_name: str = "Europe/Berlin",
+        initial_now: datetime,
+        rng: random.Random | None = None,
+    ) -> None:
         self._tz_name = tz_name
         self._lock = threading.Lock()
         self._data_state = DashboardState(rendered_at=initial_now)
@@ -69,8 +76,8 @@ class FrameCache:
         self._last_rendered_at: datetime | None = None
         self._cached_frame: CachedFrame | None = None
         self._last_telemetry: TelemetryRecord | None = None
-        self._cat_variant_counter: int = 0
-        self._last_cat_variant: int | None = None
+        self._rng = rng if rng is not None else random.Random()
+        self._last_pet_variant: int | None = None
 
     def record_telemetry(self, telemetry: DeviceTelemetry, now: datetime) -> None:
         """Store latest ESP32 telemetry and apply battery updates to state."""
@@ -90,17 +97,23 @@ class FrameCache:
             self._data_state = self._data_state.model_copy(update=updates)
 
     def get_or_render(self, now: datetime, *, advance_placeholder: bool = False) -> CachedFrame:
-        """Return cached frame, re-rendering when semantics change, >=60 min, or cat rotates."""
+        """Return cached frame, re-rendering when semantics change, >=60 min, or pet rotates."""
         with self._lock:
-            showing_cat = uses_cat_placeholder(self._data_state)
-            if showing_cat:
+            showing_pet = uses_pet_placeholder(self._data_state)
+            if showing_pet:
+                total = len(PET_PLACEHOLDER_VARIANTS)
                 if advance_placeholder:
-                    cat_variant = self._cat_variant_counter % len(CAT_PLACEHOLDER_VARIANTS)
-                    self._cat_variant_counter += 1
+                    if total <= 1:
+                        pet_variant = 0
+                    elif self._last_pet_variant is None:
+                        pet_variant = self._rng.randrange(total)
+                    else:
+                        choices = [i for i in range(total) if i != self._last_pet_variant]
+                        pet_variant = self._rng.choice(choices)
                 else:
-                    cat_variant = self._last_cat_variant if self._last_cat_variant is not None else 0
+                    pet_variant = self._last_pet_variant if self._last_pet_variant is not None else 0
             else:
-                cat_variant = 0
+                pet_variant = 0
 
             current_hash = _semantic_hash(self._data_state, now)
             needs_render = (
@@ -108,14 +121,14 @@ class FrameCache:
                 or self._last_semantic_hash != current_hash
                 or self._last_rendered_at is None
                 or (now - self._last_rendered_at) >= STAND_REFRESH_INTERVAL
-                or (showing_cat and cat_variant != self._last_cat_variant)
+                or (showing_pet and pet_variant != self._last_pet_variant)
             )
             if needs_render:
                 render_state = self._data_state.model_copy(update={"rendered_at": now})
                 canvas = render_dashboard(
                     render_state,
                     tz_name=self._tz_name,
-                    cat_variant=cat_variant,
+                    pet_variant=pet_variant,
                 )
                 frame_bytes = canvas.to_frame_bytes()
                 preview_png = canvas.to_preview_png()
@@ -123,7 +136,7 @@ class FrameCache:
                 self._data_state = render_state
                 self._last_semantic_hash = current_hash
                 self._last_rendered_at = now
-                self._last_cat_variant = cat_variant if showing_cat else None
+                self._last_pet_variant = pet_variant if showing_pet else None
                 self._cached_frame = CachedFrame(
                     frame_bytes=frame_bytes,
                     preview_png=preview_png,
