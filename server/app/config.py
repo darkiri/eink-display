@@ -97,6 +97,10 @@ class Settings(BaseSettings):
     )
     ha_dwd_weather_entity: str | None = Field(default=None, alias="HA_DWD_WEATHER_ENTITY")
     ha_dwd_warnings_entity: str | None = Field(default=None, alias="HA_DWD_WARNINGS_ENTITY")
+    ha_dwd_advance_warnings_entity: str | None = Field(
+        default=None,
+        alias="HA_DWD_ADVANCE_WARNINGS_ENTITY",
+    )
     ha_telemetry_webhook_id: str | None = Field(default=None, alias="HA_TELEMETRY_WEBHOOK_ID")
 
     # DB OpenBoards API v1 (optional all-or-nothing backend group, no fallback)
@@ -138,6 +142,7 @@ class Settings(BaseSettings):
         "ha_radiator_sensors",
         "ha_dwd_weather_entity",
         "ha_dwd_warnings_entity",
+        "ha_dwd_advance_warnings_entity",
         "ha_telemetry_webhook_id",
         "ha_token",
         "db_client_id",
@@ -192,7 +197,7 @@ class Settings(BaseSettings):
             raise ValueError(f"Invalid Home Assistant weather entity ID: {cleaned!r}")
         return cleaned
 
-    @field_validator("ha_dwd_warnings_entity")
+    @field_validator("ha_dwd_warnings_entity", "ha_dwd_advance_warnings_entity")
     @classmethod
     def _validate_warnings_entity(cls, value: str | None) -> str | None:
         if value is None:
@@ -238,10 +243,14 @@ class Settings(BaseSettings):
         ha_core = (
             ("HA_BASE_URL", self.ha_base_url),
             ("HA_TOKEN", self.ha_token),
-            ("HA_ROOM_TEMP_ENTITY", self.ha_room_temp_entity),
             ("HA_RADIATOR_SENSORS_JSON", self.ha_radiator_sensors),
             ("HA_DWD_WEATHER_ENTITY", self.ha_dwd_weather_entity),
             ("HA_DWD_WARNINGS_ENTITY", self.ha_dwd_warnings_entity),
+        )
+        ha_optional = (
+            ("HA_ROOM_TEMP_ENTITY", self.ha_room_temp_entity),
+            ("HA_DWD_ADVANCE_WARNINGS_ENTITY", self.ha_dwd_advance_warnings_entity),
+            ("HA_TELEMETRY_WEBHOOK_ID", self.ha_telemetry_webhook_id),
         )
         ha_set = [name for name, val in ha_core if val is not None]
         if 0 < len(ha_set) < len(ha_core):
@@ -249,10 +258,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"Home Assistant backend group is partially configured; missing: {', '.join(ha_missing)}"
             )
-        if not ha_set and self.ha_telemetry_webhook_id is not None:
-            raise ValueError(
-                "HA_TELEMETRY_WEBHOOK_ID requires the Home Assistant backend group to be configured"
-            )
+        if not ha_set:
+            orphans = [name for name, val in ha_optional if val is not None]
+            if orphans:
+                raise ValueError(
+                    f"{', '.join(orphans)} requires the Home Assistant backend group to be configured"
+                )
 
         db_core = (
             ("DB_CLIENT_ID", self.db_client_id),

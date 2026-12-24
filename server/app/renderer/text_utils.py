@@ -87,9 +87,9 @@ def format_rain_de(prob_pct: int | None, mm: float) -> str:
     """Format DWD precipitation probability and volume."""
     if prob_pct == 0 and mm < 0.05:
         return "0 %"
-    if prob_pct is None and mm < 0.05:
-        return "-- %"
-    pct_str = "-- %" if prob_pct is None else f"{prob_pct} %"
+    if prob_pct is None:
+        return f"{format_decimal_de(mm, 1)} mm"
+    pct_str = f"{prob_pct} %"
     if mm < 0.05:
         return pct_str
     return f"{pct_str} · {format_decimal_de(mm, 1)} mm"

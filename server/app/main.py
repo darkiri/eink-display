@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hmac
@@ -10,7 +11,8 @@ import re
 import threading
 import time
 from collections import OrderedDict, deque
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -19,9 +21,11 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.cache import FrameCache, etag_matches
+from app.clients.home_assistant import HomeAssistantClient
 from app.config import Settings
 from app.models import DeviceTelemetry
 from app.schedule import compute_sleep_seconds
+from app.telemetry import forward_telemetry_to_ha
 
 logger = logging.getLogger("eink_server")
 
@@ -125,9 +129,15 @@ def _parse_telemetry_headers(
         raise HTTPException(status_code=422, detail="Telemetry header value out of range") from exc
 
 
+_HA_SENSORS_POLL_SECONDS = 120.0
+_HA_FORECAST_POLL_SECONDS = 900.0
+
+
 def create_app(
     settings: Settings | None = None,
     clock: Callable[[], datetime] | None = None,
+    *,
+    start_pollers: bool = True,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     cfg = settings if settings is not None else Settings()
@@ -147,12 +157,78 @@ def create_app(
     api_key_bytes = cfg.eink_api_key.get_secret_value().encode("utf-8")
     rate_limiter = _SlidingWindowRateLimiter(limit_per_minute=cfg.rate_limit_per_minute)
     frame_cache = FrameCache(tz_name=cfg.tz, initial_now=now_fn())
+    background_tasks: set[asyncio.Task[object]] = set()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        ha_client: HomeAssistantClient | None = None
+        poller_tasks: list[asyncio.Task[None]] = []
+
+        if start_pollers and cfg.ha_enabled:
+            assert cfg.ha_base_url_str is not None
+            assert cfg.ha_token is not None
+            assert cfg.ha_radiator_sensors is not None
+            assert cfg.ha_dwd_weather_entity is not None
+            assert cfg.ha_dwd_warnings_entity is not None
+            ha_client = HomeAssistantClient(
+                base_url=cfg.ha_base_url_str,
+                token=cfg.ha_token.get_secret_value(),
+                room_temp_entity=cfg.ha_room_temp_entity,
+                radiator_sensors=cfg.ha_radiator_sensors,
+                weather_entity=cfg.ha_dwd_weather_entity,
+                warnings_entity=cfg.ha_dwd_warnings_entity,
+                advance_warnings_entity=cfg.ha_dwd_advance_warnings_entity,
+                tz_name=cfg.tz,
+            )
+
+            async def _poll_ha_sensors_and_warnings() -> None:
+                while True:
+                    try:
+                        now = now_fn()
+                        climate = await ha_client.fetch_climate(now)
+                        warning = await ha_client.fetch_weather_warnings()
+                        frame_cache.update_state(climate=climate, weather_warning=warning)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("HA climate/warning poll failed: %s", type(exc).__name__)
+                    await asyncio.sleep(_HA_SENSORS_POLL_SECONDS)
+
+            async def _poll_ha_forecasts() -> None:
+                while True:
+                    try:
+                        now = now_fn()
+                        today, tomorrow = await ha_client.fetch_weather_forecasts(now)
+                        frame_cache.update_state(
+                            weather_today=today,
+                            weather_tomorrow=tomorrow,
+                            weather_fetched_at=now,
+                        )
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("HA DWD forecast poll failed: %s", type(exc).__name__)
+                    await asyncio.sleep(_HA_FORECAST_POLL_SECONDS)
+
+            poller_tasks.append(asyncio.create_task(_poll_ha_sensors_and_warnings()))
+            poller_tasks.append(asyncio.create_task(_poll_ha_forecasts()))
+
+        try:
+            yield
+        finally:
+            for task in poller_tasks:
+                task.cancel()
+            if poller_tasks:
+                await asyncio.gather(*poller_tasks, return_exceptions=True)
+            if ha_client is not None:
+                await ha_client.aclose()
 
     app = FastAPI(
         title="eink-server",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=lifespan,
     )
     app.state.settings = cfg
     app.state.frame_cache = frame_cache
@@ -229,6 +305,17 @@ def create_app(
 
         if telemetry is not None:
             frame_cache.record_telemetry(telemetry, now)
+            if start_pollers and cfg.ha_enabled and cfg.ha_base_url_str and cfg.ha_telemetry_webhook_id:
+                task = asyncio.create_task(
+                    forward_telemetry_to_ha(
+                        ha_base_url=cfg.ha_base_url_str,
+                        webhook_id=cfg.ha_telemetry_webhook_id,
+                        telemetry=telemetry,
+                        received_at=now,
+                    )
+                )
+                background_tasks.add(task)
+                task.add_done_callback(background_tasks.discard)
 
         cached = frame_cache.get_or_render(now)
         sleep_seconds = compute_sleep_seconds(now, tz_name=cfg.tz)

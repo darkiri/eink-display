@@ -1,0 +1,116 @@
+{
+  "states": {
+    "sensor.heizkoerper_1_temp": {
+      "state": "23.22",
+      "attributes": {
+        "friendly_name": "Thermostat Ecke Temperatur",
+        "unit_of_measurement": "°C"
+      }
+    },
+    "sensor.heizkoerper_1_hum": {
+      "state": "39.09",
+      "attributes": {
+        "friendly_name": "Thermostat Ecke Luftfeuchtigkeit",
+        "unit_of_measurement": "%"
+      }
+    },
+    "sensor.heizkoerper_2_temp": {
+      "state": "20.76",
+      "attributes": {
+        "friendly_name": "Thermostat Fenster Temperatur",
+        "unit_of_measurement": "°C"
+      }
+    },
+    "sensor.heizkoerper_2_hum": {
+      "state": "44.18",
+      "attributes": {
+        "friendly_name": "Thermostat Fenster Luftfeuchtigkeit",
+        "unit_of_measurement": "%"
+      }
+    },
+    "sensor.heizkoerper_3_temp": {
+      "state": "22.44",
+      "attributes": {
+        "friendly_name": "Thermostat am Sofa Temperatur",
+        "unit_of_measurement": "°C"
+      }
+    },
+    "sensor.heizkoerper_3_hum": {
+      "state": "unavailable",
+      "attributes": {
+        "friendly_name": "Thermostat am Sofa Luftfeuchtigkeit",
+        "unit_of_measurement": "%"
+      }
+    },
+    "sensor.dwd_warnings_current": {
+      "state": "2",
+      "attributes": {
+        "warning_count": 2,
+        "warning_1_level": 1,
+        "warning_1_headline": "Amtliche WARNUNG vor WIND",
+        "warning_1_name": "WINDBÖEN",
+        "warning_1_description": "Es treten Windböen auf.",
+        "warning_1_start": "2026-12-24T10:00:00+01:00",
+        "warning_1_end": "2026-12-24T18:00:00+01:00",
+        "warning_2_level": 2,
+        "warning_2_headline": "Amtliche WARNUNG vor STURMBÖEN",
+        "warning_2_name": "STURMBÖEN",
+        "warning_2_description": "Es treten Sturmböen bis 75 km/h auf.",
+        "warning_2_start": "2026-12-24T12:00:00+01:00",
+        "warning_2_end": "2026-12-24T20:00:00+01:00"
+      }
+    },
+    "sensor.dwd_warnings_empty": {
+      "state": "0",
+      "attributes": {
+        "warning_count": 0
+      }
+    },
+    "sensor.dwd_warnings_advance": {
+      "state": "1",
+      "attributes": {
+        "warning_count": 1,
+        "warning_1_level": 1,
+        "warning_1_headline": "Vorabinformation UNWETTER vor STARKREGEN",
+        "warning_1_start": "2026-12-25T06:00:00+01:00",
+        "warning_1_end": "2026-12-25T18:00:00+01:00"
+      }
+    }
+  },
+  "dwd_daily": [
+    {
+      "datetime": "2026-12-24T00:00:00Z",
+      "condition": "rainy",
+      "temperature": 6.9,
+      "templow": 5.5,
+      "precipitation": 5.3,
+      "precipitation_probability": null,
+      "wind_speed": 29.6,
+      "wind_gust_speed": 53.7,
+      "sun_duration": 0.0
+    },
+    {
+      "datetime": "2026-12-25T00:00:00Z",
+      "condition": "partlycloudy",
+      "temperature": 9.2,
+      "templow": 1.4,
+      "precipitation": 0.0,
+      "precipitation_probability": 10,
+      "wind_speed": 14.0,
+      "wind_gust_speed": 24.0,
+      "sun_duration": 16200.0
+    }
+  ],
+  "dwd_hourly": [
+    {
+      "datetime": "2026-12-24T13:00:00Z",
+      "condition": "rainy",
+      "temperature": 6.9,
+      "precipitation": 0.4,
+      "precipitation_probability": 80,
+      "wind_speed": 29.6,
+      "wind_gust_speed": 58.2,
+      "sun_duration": 0.0
+    }
+  ]
+}

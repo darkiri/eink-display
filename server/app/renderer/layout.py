@@ -118,7 +118,10 @@ def _draw_climate_section(canvas: DualPlaneCanvas, state: DashboardState) -> Non
     canvas.text((16, 70), "Raumtemperatur", font=font_sub, color="black")
 
     climate = state.climate
-    room_temp_str = format_temp_de(None if climate is None else climate.room_temperature_c, digits=1)
+    room_temp_str = format_temp_de(
+        None if climate is None else climate.room_temperature_c,
+        digits=1,
+    )
     canvas.text((LEFT_COL_CX, 118), room_temp_str, font=font_hero, color="black", anchor="mm")
 
     # 1 px dotted separator with [radiator] HEIZKÖRPER

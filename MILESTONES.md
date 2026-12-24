@@ -13,8 +13,8 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 | **1** | Server Scaffold, Config & Schedule Engine | **Done** | `config.py`, `models.py`, `schedule.py`; 59 `pytest` tests passing |
 | **2** | ESP32 ↔ Pi Web Server API & Standalone Server | **Done** | Frozen 96 KB wire contract, standalone FastAPI + Docker server; 73 `pytest` tests passing |
 | **3** | 3-Color German E-Ink Renderer & Visual Previews | **Done** | IBM Plex Sans, 24 1-bit icons, Concept A layout, 7 verified PNG scenarios (`85 passed`) |
-| **4** | Home Assistant Data Integration | **Next** | Climate, HA device names, DWD weather/warnings & telemetry (independent of DB) |
-| **5** | DB OpenBoards v1 S-Bahn Data Integration | Pending | Neugilching S8 real-time departures & disruptions (independent of HA) |
+| **4** | Home Assistant Data Integration | **Done** | Climate, `friendly_name`, DWD daily/hourly & warnings, telemetry webhook, pollers |
+| **5** | DB OpenBoards v1 S-Bahn Data Integration | **Next** | Neugilching S8 real-time departures & disruptions (independent of HA) |
 | **6** | PlatformIO ESP32-S3 Firmware & Bench Verification | Pending | Depends only on Milestone 2 API; flash & test XIAO EE04 end-to-end |
 
 ---
@@ -71,16 +71,17 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 - [x] Implemented full Concept A [server/app/renderer/layout.py](server/app/renderer/layout.py) (`800 × 480` layout + all dynamic edge states including per-panel `"Keine Daten"`, DWD Warning Levels 1–4, long disruption 3rd-train auto-drop, `Betriebsruhe`, stale S-Bahn guardrail, `OFFLINE`, and low battery).
 - [x] Added [server/tests/test_renderer.py](server/tests/test_renderer.py) generating and visually inspecting all 7 scenario PNGs in `server/out/`; verified `pytest` passes (`85 passed`).
 
-### Milestone 4: Home Assistant Data Integration *(Climate, DWD Weather & Telemetry — Next)*
-- [ ] Implement `server/app/clients/home_assistant.py`:
-  - `POST /api/template` for room temp + 3 radiator temp/humidity pairs + HA Device Registry names.
-  - `POST /api/services/weather/get_forecasts?return_response=true` (`daily` + `hourly`).
-  - `GET /api/states/<HA_DWD_WARNINGS_ENTITY>` for Level 0–4 warnings.
-- [ ] Implement `server/app/telemetry.py` (optional forwarding of ESP32 battery/RSSI/wake-reason headers to HA webhook).
-- [ ] Wire background HA pollers into `main.py` (`2 min` sensors/warnings, `15 min` DWD forecasts) enabled automatically when `HA_*` settings are configured.
-- [ ] Capture anonymized live HA fixtures in `server/tests/fixtures/` and add `server/tests/test_home_assistant.py`.
+### Milestone 4: Home Assistant Data Integration *(Climate, DWD Weather & Telemetry — Done)*
+- [x] Updated [server/app/config.py](server/app/config.py) so `HA_ROOM_TEMP_ENTITY` and `HA_DWD_ADVANCE_WARNINGS_ENTITY` are optional within the HA backend group (displaying `--,- °C` and `null` when room sensor is not yet connected).
+- [x] Implemented [server/app/clients/home_assistant.py](server/app/clients/home_assistant.py):
+  - `GET /api/states/<entity_id>` for optional room temp + 3 radiator temp/humidity pairs using `friendly_name` labels.
+  - `POST /api/services/weather/get_forecasts?return_response=true` (`daily` + `hourly`), converting DWD `sun_duration` seconds → hours and enriching gusts/precipitation probability.
+  - `GET /api/states/<HA_DWD_WARNINGS_ENTITY>` (plus optional `HA_DWD_ADVANCE_WARNINGS_ENTITY` fallback) selecting highest severity across `1..warning_count`.
+- [x] Implemented [server/app/telemetry.py](server/app/telemetry.py) for non-blocking forwarding of ESP32 battery/RSSI/wake-reason telemetry to an optional HA webhook.
+- [x] Wired async HA background pollers (`2 min` sensors/warnings, `15 min` DWD forecasts) into FastAPI lifespan in [server/app/main.py](server/app/main.py).
+- [x] Added anonymized fixtures in [server/tests/fixtures/ha_dwd_sample.json](server/tests/fixtures/ha_dwd_sample.json) and unit tests in [server/tests/test_home_assistant.py](server/tests/test_home_assistant.py).
 
-### Milestone 5: DB OpenBoards v1 S-Bahn Data Integration
+### Milestone 5: DB OpenBoards v1 S-Bahn Data Integration *(Next)*
 - [ ] Implement `server/app/clients/db_openboards.py`:
   - `POST .../open-boards/v1/departures` for EVA `8004249` with verified HTTPS.
   - Eastbound S8 filter (no destination whitelist, no `Gleis 2`-only rule), cancellation/early-termination/platform-change detection, message deduplication.

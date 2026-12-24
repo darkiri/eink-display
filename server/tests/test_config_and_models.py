@@ -80,6 +80,15 @@ def test_settings_ha_only_and_db_only() -> None:
     assert ha_only.ha_enabled is True
     assert ha_only.db_enabled is False
 
+    # HA enabled without optional HA_ROOM_TEMP_ENTITY succeeds
+    ha_no_room = _ha_env()
+    ha_no_room.pop("HA_ROOM_TEMP_ENTITY")
+    ha_no_room["HA_DWD_ADVANCE_WARNINGS_ENTITY"] = "sensor.dwd_vorwarnstufe"
+    s_no_room = Settings(_env_file=None, EINK_API_KEY="standalone-secret-key-1234", **ha_no_room)
+    assert s_no_room.ha_enabled is True
+    assert s_no_room.ha_room_temp_entity is None
+    assert s_no_room.ha_dwd_advance_warnings_entity == "sensor.dwd_vorwarnstufe"
+
     db_only = Settings(_env_file=None, EINK_API_KEY="standalone-secret-key-1234", **_db_env())
     assert db_only.ha_enabled is False
     assert db_only.db_enabled is True
