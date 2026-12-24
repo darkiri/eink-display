@@ -15,6 +15,7 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY app ./app
+COPY assets ./assets
 
 RUN pip install --no-cache-dir . \
     && chown -R eink:eink /app

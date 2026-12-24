@@ -12,8 +12,8 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 | **0** | Project Documentation & Repository Setup | **Done** | `README.md`, `DESIGN.md`, `MILESTONES.md`, `AGENTS.md`, `.gitignore`, `.env.example` |
 | **1** | Server Scaffold, Config & Schedule Engine | **Done** | `config.py`, `models.py`, `schedule.py`; 59 `pytest` tests passing |
 | **2** | ESP32 ↔ Pi Web Server API & Standalone Server | **Done** | Frozen 96 KB wire contract, standalone FastAPI + Docker server; 73 `pytest` tests passing |
-| **3** | 3-Color German E-Ink Renderer & Visual Previews | **Next** | Full Concept A layout + visual previews (no backend creds needed) |
-| **4** | Home Assistant Data Integration | Pending | Climate, HA device names, DWD weather/warnings & telemetry (independent of DB) |
+| **3** | 3-Color German E-Ink Renderer & Visual Previews | **Done** | IBM Plex Sans, 24 1-bit icons, Concept A layout, 7 verified PNG scenarios (`85 passed`) |
+| **4** | Home Assistant Data Integration | **Next** | Climate, HA device names, DWD weather/warnings & telemetry (independent of DB) |
 | **5** | DB OpenBoards v1 S-Bahn Data Integration | Pending | Neugilching S8 real-time departures & disruptions (independent of HA) |
 | **6** | PlatformIO ESP32-S3 Firmware & Bench Verification | Pending | Depends only on Milestone 2 API; flash & test XIAO EE04 end-to-end |
 
@@ -64,14 +64,14 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 - [x] Created hardened non-root, read-only [server/Dockerfile](server/Dockerfile), [docker-compose.yml](docker-compose.yml), and root/`.dockerignore` + `.gitignore` secret guards.
 - [x] Added [server/tests/test_api.py](server/tests/test_api.py) and expanded [server/tests/test_config_and_models.py](server/tests/test_config_and_models.py); verified `pytest` passes (`73 passed`).
 
-### Milestone 3: 3-Color German E-Ink Dashboard Renderer & Visual Previews *(Next)*
-- [ ] Bundle open-source fonts (`Roboto` or `IBM Plex Sans`, Regular/Medium/Bold, German glyphs) in `server/assets/fonts/`.
-- [ ] Bundle/generate crisp bold-stroke 1-bit icons (weather, radiator, droplet, wind, sun, battery, warning) in `server/assets/icons/`.
-- [ ] Implement `server/app/renderer/text_utils.py` (pixel-exact wrapping, S-Bahn boilerplate stripping, German abbreviations, DIN 5008 formatters).
-- [ ] Implement full Concept A `server/app/renderer/layout.py` (`800 × 480` layout + all dynamic edge states, including graceful per-panel `"Keine Daten"` rendering when only one or neither backend is configured).
-- [ ] Add `server/tests/test_renderer.py` generating visual PNGs across 7 scenarios: no-data standalone, normal, delays + cancellation, long disruption, DWD Unwetter, night `Betriebsruhe`, and stale/low-battery. Inspect all 7 visually.
+### Milestone 3: 3-Color German E-Ink Dashboard Renderer & Visual Previews *(Done)*
+- [x] Bundled open-source **IBM Plex Sans** (`Regular`, `Medium`, `Bold` + `OFL.txt`) in `server/assets/fonts/` and wired `load_font(size, weight)` in [canvas.py](server/app/renderer/canvas.py).
+- [x] Generated 24 crisp bold-stroke 1-bit PNG icons (weather incl. Red lightning accents, radiator, droplet, wind, sun, warning, moon, wifi-off) in `server/assets/icons/` via [icons.py](server/app/renderer/icons.py), and added `COPY assets ./assets` to [server/Dockerfile](server/Dockerfile).
+- [x] Implemented [server/app/renderer/text_utils.py](server/app/renderer/text_utils.py) (DIN 5008 formatters, S-Bahn boilerplate stripping, German abbreviations, destination normalization, pixel-exact truncation & wrapping).
+- [x] Implemented full Concept A [server/app/renderer/layout.py](server/app/renderer/layout.py) (`800 × 480` layout + all dynamic edge states including per-panel `"Keine Daten"`, DWD Warning Levels 1–4, long disruption 3rd-train auto-drop, `Betriebsruhe`, stale S-Bahn guardrail, `OFFLINE`, and low battery).
+- [x] Added [server/tests/test_renderer.py](server/tests/test_renderer.py) generating and visually inspecting all 7 scenario PNGs in `server/out/`; verified `pytest` passes (`85 passed`).
 
-### Milestone 4: Home Assistant Data Integration *(Climate, DWD Weather & Telemetry)*
+### Milestone 4: Home Assistant Data Integration *(Climate, DWD Weather & Telemetry — Next)*
 - [ ] Implement `server/app/clients/home_assistant.py`:
   - `POST /api/template` for room temp + 3 radiator temp/humidity pairs + HA Device Registry names.
   - `POST /api/services/weather/get_forecasts?return_response=true` (`daily` + `hourly`).

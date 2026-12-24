@@ -95,7 +95,7 @@ class RadiatorReading(BaseModel):
     @field_validator("name")
     @classmethod
     def _sanitize_name(cls, value: str) -> str:
-        cleaned = sanitize_text(value, max_length=32)
+        cleaned = sanitize_text(value, max_length=80)
         if not cleaned:
             raise ValueError("Radiator name must not be empty")
         return cleaned

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import io
+from pathlib import Path
 from typing import Literal
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
@@ -17,12 +19,24 @@ RGB_BLACK = (0, 0, 0)
 RGB_RED = (208, 32, 32)
 
 ColorName = Literal["black", "red", "white"]
+FontWeight = Literal["regular", "medium", "bold"]
+
+FONTS_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+_FONT_FILES: dict[FontWeight, str] = {
+    "regular": "IBMPlexSans-Regular.ttf",
+    "medium": "IBMPlexSans-Medium.ttf",
+    "bold": "IBMPlexSans-Bold.ttf",
+}
 
 
-def load_font(size: int) -> ImageFont.FreeTypeFont:
-    """Load a crisp TrueType font at ``size`` pixels (hard minimum 14 px)."""
+@functools.lru_cache(maxsize=64)
+def load_font(size: int, weight: FontWeight = "regular") -> ImageFont.FreeTypeFont:
+    """Load bundled IBM Plex Sans TrueType font at ``size`` px (hard min 14 px)."""
     if size < 14:
         raise ValueError(f"Font size {size} px violates the 14 px hard minimum")
+    font_path = FONTS_DIR / _FONT_FILES[weight]
+    if font_path.exists():
+        return ImageFont.truetype(str(font_path), size=size)
     return ImageFont.load_default(size=size)
 
 
@@ -69,8 +83,8 @@ class DualPlaneCanvas:
         x1: int,
         y: int,
         *,
-        dash: int = 2,
-        gap: int = 4,
+        dash: int = 1,
+        gap: int = 2,
         color: ColorName = "black",
     ) -> None:
         """Draw a 1 px dotted horizontal separator."""
@@ -183,6 +197,26 @@ class DualPlaneCanvas:
             bbox = self.draw_black.textbbox(xy, value, **kwargs)
             mid_y = (bbox[1] + bbox[3]) // 2
             self.hline(bbox[0], bbox[2], mid_y, thickness=2, color=color)
+
+    def paste_mask(
+        self,
+        xy: tuple[int, int],
+        mask: Image.Image,
+        *,
+        color: ColorName = "black",
+    ) -> None:
+        """Blit an active-low 1-bit icon mask (0 = ink, 1 = transparent) onto canvas."""
+        ink_alpha = ImageChops.invert(mask.convert("L"))
+        x, y = int(xy[0]), int(xy[1])
+        if color == "black":
+            self.black.paste(0, (x, y), ink_alpha)
+            self.red.paste(1, (x, y), ink_alpha)
+        elif color == "red":
+            self.red.paste(0, (x, y), ink_alpha)
+            self.black.paste(1, (x, y), ink_alpha)
+        elif color == "white":
+            self.black.paste(1, (x, y), ink_alpha)
+            self.red.paste(1, (x, y), ink_alpha)
 
     def normalized_planes(self) -> tuple[Image.Image, Image.Image]:
         """Return ``(black, red)`` 1-bit planes with red masking out black."""
