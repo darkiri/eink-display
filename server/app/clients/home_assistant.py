@@ -82,31 +82,43 @@ def parse_warning_state(state_payload: dict[str, Any]) -> WeatherWarning | None:
     if count <= 0:
         return None
 
-    best_level = -1
-    best_idx = 0
+    entries: list[tuple[int, int, str]] = []
     for idx in range(1, count + 1):
         lvl = _parse_int(attrs.get(f"warning_{idx}_level"))
         if lvl is None:
             lvl = _parse_int(state_payload.get("state")) or 0
-        if lvl > best_level:
-            best_level = lvl
-            best_idx = idx
+        if lvl <= 0:
+            continue
+        raw_headline = (
+            attrs.get(f"warning_{idx}_headline")
+            or attrs.get(f"warning_{idx}_name")
+            or "Wetterwarnung"
+        )
+        entries.append((lvl, idx, str(raw_headline)))
 
-    if best_level <= 0 or best_idx == 0:
+    if not entries:
         return None
 
-    headline = (
-        attrs.get(f"warning_{best_idx}_headline")
-        or attrs.get(f"warning_{best_idx}_name")
-        or "Wetterwarnung"
-    )
+    # Sort highest severity first, preserving HA index order on ties
+    entries.sort(key=lambda item: (-item[0], item[1]))
+    best_level, best_idx, primary_headline = entries[0]
+
+    ordered_headlines: list[str] = []
+    seen: set[str] = set()
+    for _, _, h in entries:
+        key = h.strip().casefold()
+        if key and key not in seen:
+            seen.add(key)
+            ordered_headlines.append(h)
+
     description = attrs.get(f"warning_{best_idx}_description")
     start = _parse_iso_dt(attrs.get(f"warning_{best_idx}_start"))
     end = _parse_iso_dt(attrs.get(f"warning_{best_idx}_end"))
 
     return WeatherWarning(
         level=min(4, max(0, best_level)),
-        headline=str(headline),
+        headline=primary_headline,
+        headlines=tuple(ordered_headlines),
         description=None if description is None else str(description),
         start=start,
         end=end,

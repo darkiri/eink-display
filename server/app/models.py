@@ -209,6 +209,7 @@ class WeatherWarning(BaseModel):
 
     level: int = Field(ge=0, le=4)
     headline: str
+    headlines: tuple[str, ...] = ()
     description: str | None = None
     start: datetime | None = None
     end: datetime | None = None
@@ -218,6 +219,12 @@ class WeatherWarning(BaseModel):
     @classmethod
     def _sanitize_headline(cls, value: str) -> str:
         return sanitize_text(value, max_length=120)
+
+    @field_validator("headlines")
+    @classmethod
+    def _sanitize_headlines(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        cleaned = [sanitize_text(v, max_length=120) for v in values]
+        return tuple(v for v in cleaned if v)
 
     @field_validator("description")
     @classmethod
@@ -332,6 +339,7 @@ class DashboardState(BaseModel):
             warning_fp = {
                 "level": self.weather_warning.level,
                 "headline": self.weather_warning.headline,
+                "headlines": list(self.weather_warning.headlines),
                 "start": (
                     None
                     if self.weather_warning.start is None

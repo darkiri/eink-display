@@ -324,35 +324,50 @@ def _draw_sbahn_section(canvas: DualPlaneCanvas, state: DashboardState, tz: Zone
                 canvas.text((28, ly), line, font=font_disrupt, color="black")
 
 
+def _format_warning_banner_text(warning: WeatherWarning) -> str:
+    """Combine and clean all active DWD warning headlines without boilerplate."""
+    raw_list = warning.headlines if warning.headlines else (warning.headline,)
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_list:
+        item = clean_dwd_warning_headline(raw)
+        key = item.casefold()
+        if item and key not in seen:
+            seen.add(key)
+            cleaned.append(item)
+    return " · ".join(cleaned) if cleaned else clean_dwd_warning_headline(warning.headline)
+
+
 def _draw_dwd_warning_banner(canvas: DualPlaneCanvas, warning: WeatherWarning) -> None:
-    font_warn = load_font(14, "bold")
-    font_warn_reg = load_font(14, "medium")
+    font_warn_bold = load_font(14, "bold")
+    font_warn_med = load_font(14, "medium")
     warn_icon, _ = load_icon("ui_warning")
-    extra = f" (+{warning.total_active_warnings - 1})" if warning.total_active_warnings > 1 else ""
-    headline = clean_dwd_warning_headline(warning.headline)
+    combined = _format_warning_banner_text(warning)
 
     if warning.level >= 3:
-        canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 88, fill="red")
-        canvas.paste_mask((RIGHT_COL_X0 + 8, 61), warn_icon, color="white")
-        prefix = "UNWETTER: "
-        avail = 304 - text_width(prefix, font_warn) - text_width(extra, font_warn)
-        headline_clean = truncate_to_width(headline, font_warn, max(40, avail))
-        canvas.text((RIGHT_COL_X0 + 32, 60), f"{prefix}{headline_clean}{extra}", font=font_warn, color="white")
+        canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 90, fill="red")
+        icon_color = "white"
+        text_color = "white"
+        font = font_warn_bold
     elif warning.level == 2:
-        canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 88, fill="white", outline="red", width=2)
-        canvas.paste_mask((RIGHT_COL_X0 + 8, 61), warn_icon, color="red")
-        prefix = "WARNUNG: "
-        pw = text_width(prefix, font_warn)
-        canvas.text((RIGHT_COL_X0 + 32, 60), prefix, font=font_warn, color="red")
-        avail = 304 - pw - text_width(extra, font_warn_reg)
-        headline_clean = truncate_to_width(headline, font_warn_reg, max(40, avail))
-        canvas.text((RIGHT_COL_X0 + 32 + pw, 60), f"{headline_clean}{extra}", font=font_warn_reg, color="black")
+        canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 90, fill="white", outline="red", width=2)
+        icon_color = "red"
+        text_color = "black"
+        font = font_warn_bold
     else:
-        canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 88, fill="white", outline="black", width=1)
-        canvas.paste_mask((RIGHT_COL_X0 + 8, 61), warn_icon, color="red")
-        avail = 304 - text_width(extra, font_warn_reg)
-        headline_clean = truncate_to_width(headline, font_warn_reg, max(40, avail))
-        canvas.text((RIGHT_COL_X0 + 32, 60), f"{headline_clean}{extra}", font=font_warn_reg, color="black")
+        canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 90, fill="white", outline="black", width=1)
+        icon_color = "red"
+        text_color = "black"
+        font = font_warn_med
+
+    canvas.paste_mask((RIGHT_COL_X0 + 8, 62), warn_icon, color=icon_color)
+    lines = wrap_text_to_width(combined, font, max_width=308, max_lines=2)
+    if len(lines) == 1:
+        canvas.text((RIGHT_COL_X0 + 30, 61), lines[0], font=font, color=text_color)
+    else:
+        lines = [line.strip(" ·") for line in lines]
+        for idx, line in enumerate(lines):
+            canvas.text((RIGHT_COL_X0 + 30, 53 + idx * 17), line, font=font, color=text_color)
 
 
 def _draw_weather_card(
@@ -480,16 +495,16 @@ def render_dashboard(
         _draw_dwd_warning_banner(canvas, state.weather_warning)
         _draw_weather_card(
             canvas,
-            94,
+            96,
             is_today=True,
             compact=True,
             day=state.weather_today,
             fallback_date=local_now,
         )
-        canvas.hline(RIGHT_COL_X0, RIGHT_COL_X1, 279, thickness=1, color="black")
+        canvas.hline(RIGHT_COL_X0, RIGHT_COL_X1, 281, thickness=1, color="black")
         _draw_weather_card(
             canvas,
-            284,
+            286,
             is_today=False,
             compact=True,
             day=state.weather_tomorrow,

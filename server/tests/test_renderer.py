@@ -26,7 +26,7 @@ from app.renderer.canvas import (
     load_font,
 )
 from app.renderer.icons import load_icon
-from app.renderer.layout import _effective_room_temperature, render_dashboard
+from app.renderer.layout import _effective_room_temperature, _format_warning_banner_text, render_dashboard
 from app.renderer.text_utils import (
     clean_disruption_text,
     clean_dwd_warning_headline,
@@ -249,8 +249,13 @@ def _build_scenarios() -> list[tuple[str, DashboardState, float]]:
                 weather_tomorrow=_sample_weather_tomorrow(),
                 weather_warning=WeatherWarning(
                     level=3,
-                    headline="Schweres Gewitter · bis 21:00",
-                    total_active_warnings=2,
+                    headline="Amtliche UNWETTERWARNUNG vor SCHWEREM GEWITTER",
+                    headlines=(
+                        "Amtliche UNWETTERWARNUNG vor SCHWEREM GEWITTER",
+                        "Amtliche WARNUNG vor DAUERREGEN",
+                        "Amtliche WARNUNG vor STURMBÖEN",
+                    ),
+                    total_active_warnings=3,
                 ),
                 weather_fetched_at=now,
                 battery_v=3.95,
@@ -313,6 +318,19 @@ def test_text_utils_german_formatting_and_cleanup() -> None:
     assert clean_dwd_warning_headline("Amtliche UNWETTERWARNUNG vor SCHWEREM GEWITTER") == "SCHWEREM GEWITTER"
     assert clean_dwd_warning_headline("Vorabinformation UNWETTER vor STARKEM SCHNEEFALL") == "STARKEM SCHNEEFALL"
     assert clean_dwd_warning_headline("SCHWERES GEWITTER") == "SCHWERES GEWITTER"
+    combined = _format_warning_banner_text(
+        WeatherWarning(
+            level=2,
+            headline="Amtliche WARNUNG vor DAUERREGEN",
+            headlines=(
+                "Amtliche WARNUNG vor DAUERREGEN",
+                "Amtliche WARNUNG vor WINDBÖEN",
+                "Vorabinformation vor DAUERREGEN",
+            ),
+            total_active_warnings=3,
+        )
+    )
+    assert combined == "DAUERREGEN · WINDBÖEN"
     assert format_wind_de(12.0, 20.0) == "12 km/h"
     assert normalize_destination_de("Flughafen München Terminal") == "Flughafen"
     assert normalize_destination_de("München Ostbahnhof", short_for_early_end=True) == "nur Ostbf"

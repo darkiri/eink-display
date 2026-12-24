@@ -135,6 +135,9 @@ async def test_fetch_weather_warnings_highest_severity_and_advance_fallback() ->
     assert warn is not None
     assert warn.level == 2
     assert "STURMBÖEN" in warn.headline
+    assert len(warn.headlines) == 2
+    assert "STURMBÖEN" in warn.headlines[0]
+    assert "WIND" in warn.headlines[1]
     assert warn.total_active_warnings == 2
 
     # When current warning_count == 0, falls back to advance warnings
