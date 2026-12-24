@@ -160,6 +160,21 @@ def normalize_destination_de(destination: str, *, short_for_early_end: bool = Fa
     return cleaned
 
 
+_DWD_HEADLINE_PREFIX = re.compile(
+    r"^(?:amtliche\s+(?:unwetter)?warnung|vorabinformation(?:\s+unwetter)?)(?:\s+vor)?\s+",
+    re.IGNORECASE,
+)
+
+
+def clean_dwd_warning_headline(headline: str) -> str:
+    """Strip redundant DWD headline prefixes (e.g. 'Amtliche WARNUNG vor ') for compact banners."""
+    cleaned = " ".join(headline.split()).strip()
+    if not cleaned:
+        return cleaned
+    stripped = _DWD_HEADLINE_PREFIX.sub("", cleaned).strip()
+    return stripped or cleaned
+
+
 def clean_disruption_text(text: str) -> str:
     """Strip commuter boilerplate prefixes and apply natural German abbreviations."""
     cleaned = " ".join(text.split())

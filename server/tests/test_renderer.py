@@ -29,6 +29,7 @@ from app.renderer.icons import load_icon
 from app.renderer.layout import render_dashboard
 from app.renderer.text_utils import (
     clean_disruption_text,
+    clean_dwd_warning_headline,
     format_rain_de,
     format_temp_de,
     format_wind_de,
@@ -308,6 +309,10 @@ def test_text_utils_german_formatting_and_cleanup() -> None:
     assert format_rain_de(0, 0.0) == "0 %"
     assert format_rain_de(70, 3.4) == "70 % · 3,4 mm"
     assert format_wind_de(24.0, 42.0) == "24 km/h (Böen 42)"
+    assert clean_dwd_warning_headline("Amtliche WARNUNG vor DAUERREGEN") == "DAUERREGEN"
+    assert clean_dwd_warning_headline("Amtliche UNWETTERWARNUNG vor SCHWEREM GEWITTER") == "SCHWEREM GEWITTER"
+    assert clean_dwd_warning_headline("Vorabinformation UNWETTER vor STARKEM SCHNEEFALL") == "STARKEM SCHNEEFALL"
+    assert clean_dwd_warning_headline("SCHWERES GEWITTER") == "SCHWERES GEWITTER"
     assert format_wind_de(12.0, 20.0) == "12 km/h"
     assert normalize_destination_de("Flughafen München Terminal") == "Flughafen"
     assert normalize_destination_de("München Ostbahnhof", short_for_early_end=True) == "nur Ostbf"

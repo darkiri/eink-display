@@ -10,6 +10,7 @@ from app.renderer.canvas import DualPlaneCanvas, load_font
 from app.renderer.icons import load_icon
 from app.renderer.text_utils import (
     clean_disruption_text,
+    clean_dwd_warning_headline,
     format_date_de,
     format_rain_de,
     format_sun_de,
@@ -319,13 +320,14 @@ def _draw_dwd_warning_banner(canvas: DualPlaneCanvas, warning: WeatherWarning) -
     font_warn_reg = load_font(14, "medium")
     warn_icon, _ = load_icon("ui_warning")
     extra = f" (+{warning.total_active_warnings - 1})" if warning.total_active_warnings > 1 else ""
+    headline = clean_dwd_warning_headline(warning.headline)
 
     if warning.level >= 3:
         canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 88, fill="red")
         canvas.paste_mask((RIGHT_COL_X0 + 8, 61), warn_icon, color="white")
         prefix = "UNWETTER: "
         avail = 304 - text_width(prefix, font_warn) - text_width(extra, font_warn)
-        headline_clean = truncate_to_width(warning.headline, font_warn, max(40, avail))
+        headline_clean = truncate_to_width(headline, font_warn, max(40, avail))
         canvas.text((RIGHT_COL_X0 + 32, 60), f"{prefix}{headline_clean}{extra}", font=font_warn, color="white")
     elif warning.level == 2:
         canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 88, fill="white", outline="red", width=2)
@@ -334,13 +336,13 @@ def _draw_dwd_warning_banner(canvas: DualPlaneCanvas, warning: WeatherWarning) -
         pw = text_width(prefix, font_warn)
         canvas.text((RIGHT_COL_X0 + 32, 60), prefix, font=font_warn, color="red")
         avail = 304 - pw - text_width(extra, font_warn_reg)
-        headline_clean = truncate_to_width(warning.headline, font_warn_reg, max(40, avail))
+        headline_clean = truncate_to_width(headline, font_warn_reg, max(40, avail))
         canvas.text((RIGHT_COL_X0 + 32 + pw, 60), f"{headline_clean}{extra}", font=font_warn_reg, color="black")
     else:
         canvas.rect(RIGHT_COL_X0, 50, RIGHT_COL_X1, 88, fill="white", outline="black", width=1)
         canvas.paste_mask((RIGHT_COL_X0 + 8, 61), warn_icon, color="red")
         avail = 304 - text_width(extra, font_warn_reg)
-        headline_clean = truncate_to_width(warning.headline, font_warn_reg, max(40, avail))
+        headline_clean = truncate_to_width(headline, font_warn_reg, max(40, avail))
         canvas.text((RIGHT_COL_X0 + 32, 60), f"{headline_clean}{extra}", font=font_warn_reg, color="black")
 
 
