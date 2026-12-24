@@ -223,6 +223,16 @@ def _draw_departure_row(
 
 
 def _draw_sbahn_section(canvas: DualPlaneCanvas, state: DashboardState, tz: ZoneInfo) -> None:
+    # Unconfigured S-Bahn state: render dithered cat head portrait in the lower-left panel
+    if state.sbahn_fetched_at is None and not state.departures and not state.sbahn_is_betriebsruhe:
+        cat_mask, cat_red = load_icon("cat_placeholder")
+        cat_x = LEFT_COL_CX - cat_mask.width // 2
+        cat_y = 250 + (468 - 250 - cat_mask.height) // 2
+        canvas.paste_mask((cat_x, cat_y), cat_mask, color="black")
+        if cat_red is not None:
+            canvas.paste_mask((cat_x, cat_y), cat_red, color="red")
+        return
+
     font_badge = load_font(16, "bold")
     font_hdr = load_font(18, "bold")
     font_body = load_font(16, "regular")
@@ -233,17 +243,6 @@ def _draw_sbahn_section(canvas: DualPlaneCanvas, state: DashboardState, tz: Zone
     badge_fill = "red" if has_major_issue else "black"
     badge_w = canvas.pill(16, 258, "S8", font_badge, fill=badge_fill, text_color="white", pad_x=10, pad_y=4)
     canvas.text((16 + badge_w + 10, 259), "Neugilching → München", font=font_hdr, color="black")
-
-    # Unconfigured standalone state
-    if state.sbahn_fetched_at is None and not state.departures and not state.sbahn_is_betriebsruhe:
-        canvas.text(
-            (LEFT_COL_CX, 368),
-            "Keine Daten",
-            font=font_body,
-            color="black",
-            anchor="mm",
-        )
-        return
 
     # >15 min stale S-Bahn guardrail (never show old times as live)
     if state.is_sbahn_stale(state.rendered_at):

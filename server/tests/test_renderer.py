@@ -392,6 +392,10 @@ def test_icons_load_cleanly() -> None:
             assert red is not None
             assert red.size == (56, 56)
 
+    cat_primary, _ = load_icon("cat_placeholder")
+    assert cat_primary.mode == "1"
+    assert cat_primary.width <= 400 and cat_primary.height <= 216
+
 
 @pytest.mark.parametrize(("filename", "state", "max_red_ratio"), _build_scenarios())
 def test_render_all_seven_scenarios(
