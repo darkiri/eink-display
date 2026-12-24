@@ -148,6 +148,8 @@ async def test_non_get_methods_rejected_405(method: str) -> None:
 async def test_frame_200_304_etag_and_60min_refresh() -> None:
     clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
     app = create_app(_make_settings(), clock=clock)
+    # Mark S-Bahn data as active (Betriebsruhe) so static ETag 304 caching is exercised
+    app.state.frame_cache.update_state(sbahn_is_betriebsruhe=True, sbahn_fetched_at=clock.now)
     auth = {"X-API-Key": TEST_API_KEY}
 
     async with httpx.AsyncClient(
@@ -193,6 +195,36 @@ async def test_frame_200_304_etag_and_60min_refresh() -> None:
         assert r4.status_code == 200
         assert len(r4.content) == FRAME_BYTES
         assert r4.headers["ETag"] != etag1
+
+
+async def test_cat_placeholder_rotates_on_every_request() -> None:
+    clock = _MutableClock(datetime(2026, 12, 24, 11, 30, tzinfo=timezone.utc))
+    app = create_app(_make_settings(), clock=clock)
+    auth = {"X-API-Key": TEST_API_KEY}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        etags: list[str] = []
+        frames: list[bytes] = []
+        for _ in range(8):
+            resp = await client.get("/api/v1/frame", headers=auth)
+            assert resp.status_code == 200
+            assert len(resp.content) == FRAME_BYTES
+            etags.append(resp.headers["ETag"])
+            frames.append(resp.content)
+
+        # First 7 requests rotate through 7 distinct cat portraits, 8th wraps to 1st
+        assert len(set(etags[:7])) == 7
+        assert etags[7] == etags[0]
+        assert frames[7] == frames[0]
+
+        # /preview.png also rotates on every request
+        p1 = await client.get("/preview.png", headers=auth)
+        p2 = await client.get("/preview.png", headers=auth)
+        assert p1.status_code == 200 and p2.status_code == 200
+        assert p1.headers["ETag"] != p2.headers["ETag"]
 
 
 async def test_telemetry_updates_and_header_validation() -> None:

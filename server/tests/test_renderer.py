@@ -392,9 +392,17 @@ def test_icons_load_cleanly() -> None:
             assert red is not None
             assert red.size == (56, 56)
 
-    cat_primary, _ = load_icon("cat_placeholder")
-    assert cat_primary.mode == "1"
-    assert cat_primary.width <= 400 and cat_primary.height <= 216
+    for idx in range(7):
+        cat_primary, _ = load_icon(f"cat_placeholder_{idx}")
+        assert cat_primary.mode == "1"
+        assert cat_primary.width <= 240 and cat_primary.height <= 160
+
+    now = datetime(2026, 12, 24, 14, 0, tzinfo=BERLIN)
+    cat_frames = {
+        render_dashboard(DashboardState(rendered_at=now), cat_variant=idx).to_frame_bytes()
+        for idx in range(7)
+    }
+    assert len(cat_frames) == 7
 
 
 @pytest.mark.parametrize(("filename", "state", "max_red_ratio"), _build_scenarios())

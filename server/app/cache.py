@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from app.models import DashboardState, DeviceTelemetry
-from app.renderer.layout import render_dashboard
+from app.renderer.layout import CAT_PLACEHOLDER_VARIANTS, render_dashboard, uses_cat_placeholder
 
 STAND_REFRESH_INTERVAL = timedelta(minutes=60)
 
@@ -69,6 +69,8 @@ class FrameCache:
         self._last_rendered_at: datetime | None = None
         self._cached_frame: CachedFrame | None = None
         self._last_telemetry: TelemetryRecord | None = None
+        self._cat_variant_counter: int = 0
+        self._last_cat_variant: int | None = None
 
     def record_telemetry(self, telemetry: DeviceTelemetry, now: datetime) -> None:
         """Store latest ESP32 telemetry and apply battery updates to state."""
@@ -87,25 +89,41 @@ class FrameCache:
         with self._lock:
             self._data_state = self._data_state.model_copy(update=updates)
 
-    def get_or_render(self, now: datetime) -> CachedFrame:
-        """Return cached frame, re-rendering only when semantics change or >=60 min."""
+    def get_or_render(self, now: datetime, *, advance_placeholder: bool = False) -> CachedFrame:
+        """Return cached frame, re-rendering when semantics change, >=60 min, or cat rotates."""
         with self._lock:
+            showing_cat = uses_cat_placeholder(self._data_state)
+            if showing_cat:
+                if advance_placeholder:
+                    cat_variant = self._cat_variant_counter % len(CAT_PLACEHOLDER_VARIANTS)
+                    self._cat_variant_counter += 1
+                else:
+                    cat_variant = self._last_cat_variant if self._last_cat_variant is not None else 0
+            else:
+                cat_variant = 0
+
             current_hash = _semantic_hash(self._data_state, now)
             needs_render = (
                 self._cached_frame is None
                 or self._last_semantic_hash != current_hash
                 or self._last_rendered_at is None
                 or (now - self._last_rendered_at) >= STAND_REFRESH_INTERVAL
+                or (showing_cat and cat_variant != self._last_cat_variant)
             )
             if needs_render:
                 render_state = self._data_state.model_copy(update={"rendered_at": now})
-                canvas = render_dashboard(render_state, tz_name=self._tz_name)
+                canvas = render_dashboard(
+                    render_state,
+                    tz_name=self._tz_name,
+                    cat_variant=cat_variant,
+                )
                 frame_bytes = canvas.to_frame_bytes()
                 preview_png = canvas.to_preview_png()
                 etag = f'"{hashlib.sha256(frame_bytes).hexdigest()}"'
                 self._data_state = render_state
                 self._last_semantic_hash = current_hash
                 self._last_rendered_at = now
+                self._last_cat_variant = cat_variant if showing_cat else None
                 self._cached_frame = CachedFrame(
                     frame_bytes=frame_bytes,
                     preview_png=preview_png,

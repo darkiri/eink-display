@@ -222,10 +222,29 @@ def _draw_departure_row(
     canvas.text((dest_x, y + 4), dest_clean, font=font_dest, color=dest_color)
 
 
-def _draw_sbahn_section(canvas: DualPlaneCanvas, state: DashboardState, tz: ZoneInfo) -> None:
-    # Unconfigured S-Bahn state: render dithered cat head portrait in the lower-left panel
-    if state.sbahn_fetched_at is None and not state.departures and not state.sbahn_is_betriebsruhe:
-        cat_mask, cat_red = load_icon("cat_placeholder")
+CAT_PLACEHOLDER_VARIANTS = tuple(f"cat_placeholder_{idx}" for idx in range(7))
+
+
+def uses_cat_placeholder(state: DashboardState) -> bool:
+    """Return True when S-Bahn data is not yet configured and the cat placeholder is shown."""
+    return (
+        state.sbahn_fetched_at is None
+        and not state.departures
+        and not state.sbahn_is_betriebsruhe
+    )
+
+
+def _draw_sbahn_section(
+    canvas: DualPlaneCanvas,
+    state: DashboardState,
+    tz: ZoneInfo,
+    *,
+    cat_variant: int = 0,
+) -> None:
+    # Unconfigured S-Bahn state: render rotating dithered cat head portraits
+    if uses_cat_placeholder(state):
+        variant_name = CAT_PLACEHOLDER_VARIANTS[cat_variant % len(CAT_PLACEHOLDER_VARIANTS)]
+        cat_mask, cat_red = load_icon(variant_name)
         cat_x = LEFT_COL_CX - cat_mask.width // 2
         cat_y = 250 + (468 - 250 - cat_mask.height) // 2
         canvas.paste_mask((cat_x, cat_y), cat_mask, color="black")
@@ -475,6 +494,7 @@ def render_dashboard(
     state: DashboardState,
     *,
     tz_name: str = "Europe/Berlin",
+    cat_variant: int = 0,
 ) -> DualPlaneCanvas:
     """Render ``state`` onto an 800x480 dual-plane 1-bit canvas (Concept A)."""
     tz = ZoneInfo(tz_name)
@@ -486,7 +506,7 @@ def render_dashboard(
 
     _draw_climate_section(canvas, state)
     canvas.hline(LEFT_COL_X0, LEFT_COL_X1, 248, thickness=2, color="black")
-    _draw_sbahn_section(canvas, state, tz)
+    _draw_sbahn_section(canvas, state, tz, cat_variant=cat_variant)
 
     has_warning = state.weather_warning is not None and state.weather_warning.level > 0
     if has_warning:
