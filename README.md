@@ -76,14 +76,14 @@ eink-display/
 ├── AGENTS.md                 # Guidelines & invariants for AI coding sessions
 ├── .env.example              # Environment variable template (no real secrets)
 ├── .gitignore                # Git ignores for Python, PlatformIO, secrets, previews
-├── docker-compose.yml        # (Milestone 4) eink-server deployment alongside HA
-├── server/                   # (Milestones 1–4) Python 3.12 + FastAPI + Pillow backend
+├── docker-compose.yml        # (Milestone 2) eink-server deployment alongside HA
+├── server/                   # (Milestones 1–5) Python 3.12 + FastAPI + Pillow backend
 │   ├── Dockerfile
 │   ├── pyproject.toml
 │   ├── assets/               # Fonts & crisp 1-bit icons
 │   ├── app/                  # Config, schedule, API clients, renderer, cache, telemetry
 │   └── tests/                # Fixtures & pytest suite
-└── firmware/                 # (Milestone 5) PlatformIO C++ thin client for XIAO EE04
+└── firmware/                 # (Milestone 6) PlatformIO C++ thin client for XIAO EE04
     ├── platformio.ini
     ├── include/              # pins.h & config.h.example
     └── src/main.cpp
@@ -97,7 +97,7 @@ eink-display/
 
 ## Prerequisites Checklist
 
-Before wiring live data and hardware (Milestones 2 & 5), prepare:
+Before wiring live data and hardware (Milestones 4–6), prepare:
 
 - [ ] **DB API Marketplace account** (`developers.deutschebahn.com`) with an app subscribed to **OpenBoards** (`DB-Client-ID` and `DB-Api-Key`).
 - [ ] **Home Assistant Long-Lived Access Token** and base URL reachable from the `eink-server` container.
@@ -106,6 +106,6 @@ Before wiring live data and hardware (Milestones 2 & 5), prepare:
   - 3 radiator thermostat pairs (temperature + humidity entity IDs; human-readable names come automatically from HA device names)
   - DWD `weather.*` entity and `sensor.dwd_weather_warnings_*` entity
 - [ ] **EE04 Hardware Jumper Check:** Confirm the board jumpers are configured for the **24-pin FPC** connector and **`0.47 Ω` RESE** current-sense resistor before powering the Waveshare 7.5" (B) panel.
-- [ ] **Network details** (for Milestone 5): Wi-Fi credentials, optional static IP for the ESP32, and the Pi's LAN IP/hostname.
+- [ ] **Network details** (for Milestone 6): Wi-Fi credentials, optional static IP for the ESP32, and the Pi's LAN IP/hostname.
 
 *(Copy `.env.example` to `.env` once ready — never commit `.env` or `firmware/include/config.h`.)*

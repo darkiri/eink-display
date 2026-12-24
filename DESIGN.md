@@ -190,7 +190,7 @@ All sleep calculations run server-side using `zoneinfo.ZoneInfo("Europe/Berlin")
   3. **Robust direction filter:** Keep departures where `viaStops` contains `Gilching-Argelsried`, `Germering-Unterpfaffenhofen`, or `Pasing`, **or** exclude westbound destinations (`Weßling`, `Steinebach`, `Seefeld-Hechendorf`, `Herrsching`).
   4. Extract the next **3** departures with: scheduled time, forecast time, delay (minutes), `cancelled` flag, actual vs. planned destination (early-termination detection via skipped/cancelled `viaStops`), platform change flag (deviation from `Gleis 2`), and deduplicated delay/disruption messages.
 - **No-Fallback Failure Handling:** If DB OpenBoards fails, Climate and Weather continue rendering normally. Once cached S-Bahn data is **`> 15 min` old**, never display old departure times as live — replace/flag them with Red **`S-Bahn-Daten veraltet (HH:MM)`**.
-- **Schema Verification Note:** In Milestone 2, capture one real anonymized response from the user's DB OpenBoards subscription as a test fixture to confirm exact nested JSON field paths.
+- **Schema Verification Note:** In Milestone 5, capture one real anonymized response from the user's DB OpenBoards subscription as a test fixture to confirm exact nested JSON field paths.
 
 ### 4.3 ESP32 ↔ Pi Wire Protocol
 - **`GET /api/v1/frame`**
@@ -296,7 +296,7 @@ Chosen over Portrait (`480 × 800`) and 2×2 Quadrant because Landscape fits Ger
 
 ## 6. Security & Hardening Design
 
-- **Secrets Management:** `EINK_API_KEY`, `HA_TOKEN`, `DB_CLIENT_ID`, and `DB_API_KEY` loaded strictly from environment variables / Docker `.env`. No hardcoded keys or literal fallback defaults; server fails closed on startup if required secrets are missing. Secrets are never logged.
+- **Secrets Management:** `EINK_API_KEY` is always required on startup (fail-closed). `HA_TOKEN` (with `HA_*` settings) and `DB_CLIENT_ID` + `DB_API_KEY` are loaded strictly from environment variables / Docker `.env` and required (fail-closed) whenever their respective backend integration is configured — allowing `eink-server` to run standalone serving a no-data image when one or both backends are unconfigured. No hardcoded keys or literal fallback defaults. Secrets are never logged.
 - **Authentication & Rate Limiting:** All data endpoints (`/api/v1/frame`, `/preview.png`, `/api/v1/debug/state`) require `X-API-Key` verified with constant-time `hmac.compare_digest` and per-IP rate limiting. `/health` returns only `{"status": "ok"}`.
 - **HTTP Hardening:** Allow-list `GET` only; emit `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; img-src 'self'`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Cache-Control: no-store`. No wildcard CORS.
 - **Input & Upstream Sanitization:** Validate ESP32 telemetry headers (`X-Battery-V`, `X-RSSI`, `X-Wake-Reason`, `If-None-Match`) with strict Pydantic bounds/regex. Strip control characters and enforce max lengths on untrusted HA/DB text before rendering or logging.

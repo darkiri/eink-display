@@ -38,7 +38,7 @@ Instructions and non-negotiable invariants for AI coding agents working in this 
 - **Power Hygiene:** Pull `GPIO43 (PWR)` and `GPIO6 (ADC_EN)` **LOW**, call `display.hibernate()`, and isolate SPI pins before `esp_deep_sleep_start()`. Turn **Wi-Fi OFF** before the ~16–20 s EPD refresh and use ESP32-S3 light-sleep waiting on `BUSY` (`GPIO4`).
 
 ### Security Rules
-- **No hardcoded secrets or literal fallbacks.** Load `EINK_API_KEY`, `HA_TOKEN`, `DB_CLIENT_ID`, and `DB_API_KEY` strictly from environment variables / `.env`; fail closed on startup if missing. Never log secrets.
+- **No hardcoded secrets or literal fallbacks.** `EINK_API_KEY` is always required on startup (fail-closed); `HA_TOKEN` and `DB_CLIENT_ID` + `DB_API_KEY` are loaded strictly from environment variables / `.env` and required fail-closed whenever their respective backend integration is configured. Never log secrets.
 - **Never commit** `.env`, `.env.local`, or `firmware/include/config.h`.
 - **Scan dependencies** before importing or adding any new package (use the environment's dependency scanner when available).
 - Require `X-API-Key` (`hmac.compare_digest`) + per-IP rate limiting on all data endpoints (`/api/v1/frame`, `/preview.png`, `/api/v1/debug/state`). `/health` returns only `{"status": "ok"}`.
@@ -51,4 +51,4 @@ Instructions and non-negotiable invariants for AI coding agents working in this 
 
 - **Server unit & API tests:** `cd server && pytest`
 - **Visual renderer previews (Milestone 3+):** Run `test_renderer.py` and visually inspect every generated PNG in `server/out/` (strict 3-color palette `#FFFFFF`/`#000000`/`#D02020`, crisp 1-bit text, zero clipping, German formatting).
-- **Firmware build (Milestone 5+):** `cd firmware && pio run`
+- **Firmware build (Milestone 6):** `cd firmware && pio run`
