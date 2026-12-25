@@ -228,33 +228,34 @@ PET_PLACEHOLDER_VARIANTS: tuple[str, ...] = (
 )
 
 
-def uses_pet_placeholder(state: DashboardState) -> bool:
-    """Return True when S-Bahn data is not yet configured and a pet placeholder is shown."""
-    return (
-        state.sbahn_fetched_at is None
-        and not state.departures
-        and not state.sbahn_is_betriebsruhe
-    )
+def uses_pet_placeholder(_state: DashboardState) -> bool:
+    """Return True — the lower-right box displays a randomized pet portrait."""
+    return True
+
+
+def _draw_pet_box(
+    canvas: DualPlaneCanvas,
+    y_top: int,
+    y_bottom: int,
+    *,
+    pet_variant: int = 0,
+) -> None:
+    """Render a dithered cat/dog portrait centered in the lower-right box."""
+    variant_name = PET_PLACEHOLDER_VARIANTS[pet_variant % len(PET_PLACEHOLDER_VARIANTS)]
+    pet_mask, pet_red = load_icon(variant_name)
+    right_cx = (RIGHT_COL_X0 + RIGHT_COL_X1) // 2
+    pet_x = right_cx - pet_mask.width // 2
+    pet_y = y_top + (y_bottom - y_top - pet_mask.height) // 2
+    canvas.paste_mask((pet_x, pet_y), pet_mask, color="black")
+    if pet_red is not None:
+        canvas.paste_mask((pet_x, pet_y), pet_red, color="red")
 
 
 def _draw_sbahn_section(
     canvas: DualPlaneCanvas,
     state: DashboardState,
     tz: ZoneInfo,
-    *,
-    pet_variant: int = 0,
 ) -> None:
-    # Unconfigured S-Bahn state: render randomized dithered cat/dog portrait
-    if uses_pet_placeholder(state):
-        variant_name = PET_PLACEHOLDER_VARIANTS[pet_variant % len(PET_PLACEHOLDER_VARIANTS)]
-        pet_mask, pet_red = load_icon(variant_name)
-        pet_x = LEFT_COL_CX - pet_mask.width // 2
-        pet_y = 250 + (468 - 250 - pet_mask.height) // 2
-        canvas.paste_mask((pet_x, pet_y), pet_mask, color="black")
-        if pet_red is not None:
-            canvas.paste_mask((pet_x, pet_y), pet_red, color="red")
-        return
-
     font_badge = load_font(16, "bold")
     font_hdr = load_font(18, "bold")
     font_body = load_font(16, "regular")
@@ -265,6 +266,17 @@ def _draw_sbahn_section(
     badge_fill = "red" if has_major_issue else "black"
     badge_w = canvas.pill(16, 258, "S8", font_badge, fill=badge_fill, text_color="white", pad_x=10, pad_y=4)
     canvas.text((16 + badge_w + 10, 259), "Neugilching → München", font=font_hdr, color="black")
+
+    # Unconfigured S-Bahn state
+    if state.sbahn_fetched_at is None and not state.departures and not state.sbahn_is_betriebsruhe:
+        canvas.text(
+            (LEFT_COL_CX, 368),
+            "Keine Daten",
+            font=font_body,
+            color="black",
+            anchor="mm",
+        )
+        return
 
     # >15 min stale S-Bahn guardrail (never show old times as live)
     if state.is_sbahn_stale(state.rendered_at):
@@ -509,7 +521,7 @@ def render_dashboard(
 
     _draw_climate_section(canvas, state)
     canvas.hline(LEFT_COL_X0, LEFT_COL_X1, 248, thickness=2, color="black")
-    _draw_sbahn_section(canvas, state, tz, pet_variant=pet_variant)
+    _draw_sbahn_section(canvas, state, tz)
 
     has_warning = state.weather_warning is not None and state.weather_warning.level > 0
     if has_warning:
@@ -524,14 +536,7 @@ def render_dashboard(
             fallback_date=local_now,
         )
         canvas.hline(RIGHT_COL_X0, RIGHT_COL_X1, 281, thickness=1, color="black")
-        _draw_weather_card(
-            canvas,
-            286,
-            is_today=False,
-            compact=True,
-            day=state.weather_tomorrow,
-            fallback_date=local_now,
-        )
+        _draw_pet_box(canvas, 286, 468, pet_variant=pet_variant)
     else:
         _draw_weather_card(
             canvas,
@@ -542,13 +547,6 @@ def render_dashboard(
             fallback_date=local_now,
         )
         canvas.hline(RIGHT_COL_X0, RIGHT_COL_X1, 259, thickness=1, color="black")
-        _draw_weather_card(
-            canvas,
-            264,
-            is_today=False,
-            compact=False,
-            day=state.weather_tomorrow,
-            fallback_date=local_now,
-        )
+        _draw_pet_box(canvas, 264, 468, pet_variant=pet_variant)
 
     return canvas

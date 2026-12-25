@@ -14,8 +14,8 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 | **2** | ESP32 ↔ Pi Web Server API & Standalone Server | **Done** | Frozen 96 KB wire contract, standalone FastAPI + Docker server; 73 `pytest` tests passing |
 | **3** | 3-Color German E-Ink Renderer & Visual Previews | **Done** | IBM Plex Sans, 24 1-bit icons, Concept A layout, 7 verified PNG scenarios (`85 passed`) |
 | **4** | Home Assistant Data Integration | **Done** | Climate, `friendly_name`, DWD daily/hourly & warnings, telemetry webhook, pollers |
-| **5** | DB OpenBoards v1 S-Bahn Data Integration | **Next** | Neugilching S8 real-time departures & disruptions (independent of HA) |
-| **6** | PlatformIO ESP32-S3 Firmware & Bench Verification | Pending | Depends only on Milestone 2 API; flash & test XIAO EE04 end-to-end |
+| **5** | DB OpenBoards v1 S-Bahn Data Integration | **Done** *(spec)* | Client, eastbound S8 filter, poller & tests done; live fixture pending DB portal |
+| **6** | PlatformIO ESP32-S3 Firmware & Bench Verification | **Next** | Depends only on Milestone 2 API; flash & test XIAO EE04 end-to-end |
 
 ---
 
@@ -81,14 +81,15 @@ Track progress here as each milestone is completed. Update statuses and "Next St
 - [x] Wired async HA background pollers (`2 min` sensors/warnings, `15 min` DWD forecasts) into FastAPI lifespan in [server/app/main.py](server/app/main.py).
 - [x] Added anonymized fixtures in [server/tests/fixtures/ha_dwd_sample.json](server/tests/fixtures/ha_dwd_sample.json) and unit tests in [server/tests/test_home_assistant.py](server/tests/test_home_assistant.py).
 
-### Milestone 5: DB OpenBoards v1 S-Bahn Data Integration *(Next)*
-- [ ] Implement `server/app/clients/db_openboards.py`:
-  - `POST .../open-boards/v1/departures` for EVA `8004249` with verified HTTPS.
-  - Eastbound S8 filter (no destination whitelist, no `Gleis 2`-only rule), cancellation/early-termination/platform-change detection, message deduplication.
-- [ ] Wire background S-Bahn poller into `main.py` (`1 min` during `05:55–23:00`, paused overnight) enabled automatically when `DB_*` settings are configured, enforcing the `> 15 min` Red `S-Bahn-Daten veraltet (HH:MM)` guardrail.
-- [ ] Capture anonymized live DB OpenBoards fixture in `server/tests/fixtures/` and add `server/tests/test_db_openboards.py`.
+### Milestone 5: DB OpenBoards v1 S-Bahn Data Integration *(Implemented against spec; live fixture pending DB portal)*
+- [x] Implemented [server/app/clients/db_openboards.py](server/app/clients/db_openboards.py):
+  - `POST .../open-boards/v1/departures` for EVA `8004249` with verified HTTPS (TLS 1.2+).
+  - Eastbound S8 filter (no destination whitelist, no `Gleis 2`-only rule), cancellation/early-termination/platform-change detection, `Betriebsruhe` + next morning train detection, and German message deduplication.
+- [x] Wired background S-Bahn poller into [server/app/main.py](server/app/main.py) (`1 min` during `05:55–23:00`, paused overnight) enabled automatically when `DB_*` settings are configured, preserving the `> 15 min` Red `S-Bahn-Daten veraltet (HH:MM)` guardrail on outage.
+- [x] Added spec-compliant fixture [server/tests/fixtures/db_openboards_sample.json](server/tests/fixtures/db_openboards_sample.json) and unit tests in [server/tests/test_db_openboards.py](server/tests/test_db_openboards.py).
+- [ ] Capture one real anonymized DB OpenBoards response once `developers.deutschebahn.com` exits maintenance to verify live nested field paths.
 
-### Milestone 6: PlatformIO ESP32-S3 Firmware & Hardware Bench Verification
+### Milestone 6: PlatformIO ESP32-S3 Firmware & Hardware Bench Verification *(Next)*
 - [ ] Create `firmware/platformio.ini` (`seeed_xiao_esp32s3`, pinned `GxEPD2`).
 - [ ] Create `firmware/include/pins.h` (verified EE04 map) and `firmware/include/config.h.example`.
 - [ ] Implement `firmware/src/main.cpp` (~300 lines: ADC sample w/ `GPIO6`, `< 3.35 V` cutoff, static IP + RTC BSSID fast-connect, `If-None-Match`/`304`, Wi-Fi OFF before refresh, `GxEPD2_750c_Z08` write + light-sleep on `BUSY`, `hibernate()` + `GPIO43`/`GPIO6` LOW + SPI isolation, `KEY0` `EXT0` wake, exponential backoff).

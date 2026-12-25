@@ -21,10 +21,11 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.cache import FrameCache, etag_matches
+from app.clients.db_openboards import DBOpenBoardsClient
 from app.clients.home_assistant import HomeAssistantClient
 from app.config import Settings
 from app.models import DeviceTelemetry
-from app.schedule import compute_sleep_seconds
+from app.schedule import compute_sleep_seconds, is_sbahn_polling_active
 from app.telemetry import forward_telemetry_to_ha
 
 logger = logging.getLogger("eink_server")
@@ -131,6 +132,7 @@ def _parse_telemetry_headers(
 
 _HA_SENSORS_POLL_SECONDS = 120.0
 _HA_FORECAST_POLL_SECONDS = 900.0
+_DB_SBAHN_POLL_SECONDS = 60.0
 
 
 def create_app(
@@ -162,6 +164,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         ha_client: HomeAssistantClient | None = None
+        db_client: DBOpenBoardsClient | None = None
         poller_tasks: list[asyncio.Task[None]] = []
 
         if start_pollers and cfg.ha_enabled:
@@ -213,6 +216,40 @@ def create_app(
             poller_tasks.append(asyncio.create_task(_poll_ha_sensors_and_warnings()))
             poller_tasks.append(asyncio.create_task(_poll_ha_forecasts()))
 
+        if start_pollers and cfg.db_enabled:
+            assert cfg.db_client_id is not None
+            assert cfg.db_api_key is not None
+            db_client = DBOpenBoardsClient(
+                url=str(cfg.db_openboards_url),
+                client_id=cfg.db_client_id.get_secret_value(),
+                api_key=cfg.db_api_key.get_secret_value(),
+                eva_number=cfg.db_eva_number,
+                tz_name=cfg.tz,
+            )
+
+            async def _poll_db_sbahn() -> None:
+                while True:
+                    now = now_fn()
+                    if is_sbahn_polling_active(now, tz_name=cfg.tz):
+                        try:
+                            board = await db_client.fetch_departures(now)
+                            frame_cache.update_state(
+                                departures=board.departures,
+                                sbahn_disruption=board.disruption,
+                                sbahn_is_betriebsruhe=board.is_betriebsruhe,
+                                sbahn_next_morning=board.next_morning,
+                                sbahn_fetched_at=board.fetched_at,
+                            )
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as exc:  # noqa: BLE001
+                            # Never log DB credentials; keep old sbahn_fetched_at so >15 min
+                            # stale guardrail triggers automatically if outage persists.
+                            logger.warning("DB OpenBoards S8 poll failed: %s", type(exc).__name__)
+                    await asyncio.sleep(_DB_SBAHN_POLL_SECONDS)
+
+            poller_tasks.append(asyncio.create_task(_poll_db_sbahn()))
+
         try:
             yield
         finally:
@@ -222,6 +259,8 @@ def create_app(
                 await asyncio.gather(*poller_tasks, return_exceptions=True)
             if ha_client is not None:
                 await ha_client.aclose()
+            if db_client is not None:
+                await db_client.aclose()
 
     app = FastAPI(
         title="eink-server",

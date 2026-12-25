@@ -1,3 +1,3 @@
 """External data source clients (Home Assistant, DB OpenBoards)."""
 
-__all__ = ["home_assistant"]
+__all__ = ["db_openboards", "home_assistant"]

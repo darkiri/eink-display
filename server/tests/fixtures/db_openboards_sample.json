@@ -1,0 +1,143 @@
+{
+  "departures": [
+    {
+      "transport": {
+        "category": "S",
+        "line": "S8",
+        "destination": { "name": "Herrsching" }
+      },
+      "timeSchedule": "2026-12-25T13:18:00+01:00",
+      "timeForecast": "2026-12-25T13:18:00+01:00",
+      "platformSchedule": "1",
+      "platform": "2",
+      "canceled": false,
+      "viaStops": [
+        { "name": "Weßling", "canceled": false },
+        { "name": "Steinebach", "canceled": false },
+        { "name": "Seefeld-Hechendorf", "canceled": false },
+        { "name": "Herrsching", "canceled": false }
+      ],
+      "messages": [
+        { "language": "deu", "text": "Westbound message that must not leak into eastbound board" }
+      ]
+    },
+    {
+      "transport": {
+        "category": "S",
+        "line": "S8",
+        "destination": { "name": "Flughafen München" }
+      },
+      "timeSchedule": "2026-12-25T13:05:00+01:00",
+      "timeForecast": "2026-12-25T13:05:00+01:00",
+      "platformSchedule": "2",
+      "platform": "2",
+      "canceled": false,
+      "viaStops": [
+        { "name": "Gilching-Argelsried", "canceled": false },
+        { "name": "München-Pasing", "canceled": false },
+        { "name": "Flughafen München", "canceled": false }
+      ]
+    },
+    {
+      "transport": {
+        "category": "RE",
+        "line": "RE 72",
+        "destination": { "name": "München Hbf" }
+      },
+      "timeSchedule": "2026-12-25T13:20:00+01:00",
+      "platformSchedule": "2",
+      "platform": "2",
+      "canceled": false,
+      "viaStops": [
+        { "name": "München-Pasing", "canceled": false },
+        { "name": "München Hbf", "canceled": false }
+      ]
+    },
+    {
+      "transport": {
+        "category": "S",
+        "line": "S 8",
+        "destination": { "name": "Flughafen München" }
+      },
+      "timeSchedule": "2026-12-25T13:23:00+01:00",
+      "timeForecast": "2026-12-25T13:28:00+01:00",
+      "platformSchedule": "2",
+      "platform": "1",
+      "canceled": false,
+      "viaStops": [
+        { "name": "Gilching-Argelsried", "canceled": false },
+        { "name": "Germering-Unterpfaffenhofen", "canceled": false },
+        { "name": "München-Pasing", "canceled": false },
+        { "name": "München Ost", "canceled": true },
+        { "name": "Flughafen München", "canceled": true }
+      ],
+      "disruptions": [
+        {
+          "language": "deu",
+          "text": "Stammstrecke: Signalstörung, Verspätungen bis 15 Minuten."
+        },
+        {
+          "language": "eng",
+          "text": "Signal failure on trunk line, delays up to 15 minutes."
+        }
+      ]
+    },
+    {
+      "transport": {
+        "category": "S",
+        "line": "S8",
+        "destination": { "name": "Flughafen München" }
+      },
+      "timeSchedule": "2026-12-25T13:43:00+01:00",
+      "timeForecast": "2026-12-25T13:43:00+01:00",
+      "platformSchedule": "2",
+      "platform": "2",
+      "canceled": false,
+      "viaStops": [
+        { "name": "Gilching-Argelsried", "canceled": false },
+        { "name": "München-Pasing", "canceled": false },
+        { "name": "Flughafen München", "canceled": false }
+      ],
+      "messages": [
+        {
+          "language": "deu",
+          "text": "Stammstrecke: Signalstörung, Verspätungen bis 15 Minuten."
+        }
+      ]
+    },
+    {
+      "transport": {
+        "category": "S",
+        "line": "S8",
+        "destination": { "name": "München Ost" }
+      },
+      "timeSchedule": "2026-12-25T14:03:00+01:00",
+      "platformSchedule": "2",
+      "platform": "2",
+      "canceled": true,
+      "viaStops": [
+        { "name": "Gilching-Argelsried", "canceled": true },
+        { "name": "München-Pasing", "canceled": true },
+        { "name": "München Ost", "canceled": true }
+      ],
+      "remarks": [
+        { "language": "deu", "text": "Zug fällt aus wegen Fahrzeugstörung." }
+      ]
+    },
+    {
+      "transport": {
+        "category": "S",
+        "line": "S8",
+        "destination": { "name": "Flughafen München" }
+      },
+      "timeSchedule": "2026-12-25T14:23:00+01:00",
+      "platformSchedule": "2",
+      "platform": "2",
+      "canceled": false,
+      "viaStops": [
+        { "name": "Gilching-Argelsried", "canceled": false },
+        { "name": "Flughafen München", "canceled": false }
+      ]
+    }
+  ]
+}
